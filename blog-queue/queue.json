@@ -129,8 +129,9 @@
       "dek": "Appliance repair marketing on Google — same spine as Honest Hank's. GBP, LSA, Search, booked jobs.",
       "date": "December 1, 2026",
       "publishAfter": "2026-12-01",
-      "status": "ready",
-      "seo": "appliance repair marketing"
+      "status": "published",
+      "seo": "appliance repair marketing",
+      "publishedOn": "2026-12-01"
     },
     {
       "slug": "restoration-google-marketing",
