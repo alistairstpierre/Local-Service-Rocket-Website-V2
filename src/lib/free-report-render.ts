@@ -1,10 +1,10 @@
 /* Builds the Free Google Report HTML from PublicReport JSON plus the design
    example dataset. Used only by /free-report/view.astro after the Railway
    poll succeeds. Overall shop rankings stay hidden until every section is
-   ready. The Profile line-by-line board stays hidden until About and photo
-   counts are loaded for every shop. Layout matches
-   the Map Pack redesign (3 phone searches, score = average of those 3)
-   plus the rest of Claude Design Files/Free Google Report.dc.html. */
+   ready. The Profile board shows after the pack stage; About + photo rows
+   are omitted when DataForSEO never returned them (no “checking…” / false
+   “missing”). Layout matches the Map Pack redesign (3 phone searches,
+   score = average of those 3) plus Claude Design Files/Free Google Report. */
 
 import {
   aiHeadlineCopy,
@@ -360,7 +360,8 @@ function keywordRoots(keyword: string): string[] {
 
 function weakNameStemLabel(keyword: string): string {
   const k = keyword.toLowerCase().trim();
-  return TRADE_FULL[k]?.[0] || TRADE_WEAK[k]?.[0] || keywordRoots(k).find((r) => r !== k) || keyword;
+  // Prefer weak stems (electric) over full aliases (electrical) for the fallback label.
+  return TRADE_WEAK[k]?.[0] || TRADE_FULL[k]?.[0] || keywordRoots(k).find((r) => r !== k) || keyword;
 }
 
 function titleKwOf(title: string, keyword: string): 'yes' | 'partial' | 'no' {
@@ -373,17 +374,32 @@ function titleKwOf(title: string, keyword: string): 'yes' | 'partial' | 'no' {
   return 'no';
 }
 
+/**
+ * GBP business-name fit. Only the market keyword (+ plural) is a full hit —
+ * “electrical” / “electric” are related stems, not “electrician”.
+ */
 function nameKeywordFit(name: string, keyword: string): 'yes' | 'weak' | 'no' {
   const text = name.toLowerCase();
   const kw = keyword.toLowerCase().trim();
   if (!kw) return 'no';
-  if ([kw, ...keywordFullAliases(kw)].some((alias) => new RegExp(`\\b${escapeRegExp(alias)}s?\\b`).test(text))) {
-    return 'yes';
-  }
-  if (keywordWeakStems(kw).some((stem) => new RegExp(`\\b${escapeRegExp(stem)}(?:al)?\\b`).test(text))) {
-    return 'weak';
-  }
+  const exact = new Set<string>([kw]);
+  if (!kw.endsWith('s')) exact.add(`${kw}s`);
+  if ([...exact].some((alias) => new RegExp(`\\b${escapeRegExp(alias)}\\b`).test(text))) return 'yes';
+  const related = [...keywordFullAliases(kw), ...keywordWeakStems(kw)].sort((a, b) => b.length - a.length);
+  if (related.some((stem) => new RegExp(`\\b${escapeRegExp(stem)}\\b`).test(text))) return 'weak';
   return 'no';
+}
+
+/** Stem actually present in the name (prefer longer: electrical over electric). */
+function nameKeywordWeakLabel(name: string, keyword: string): string {
+  const text = name.toLowerCase();
+  const related = [...keywordFullAliases(keyword), ...keywordWeakStems(keyword)].sort(
+    (a, b) => b.length - a.length
+  );
+  for (const stem of related) {
+    if (new RegExp(`\\b${escapeRegExp(stem)}\\b`).test(text)) return stem;
+  }
+  return weakNameStemLabel(keyword);
 }
 
 function escapeRegExp(value: string): string {
@@ -546,11 +562,8 @@ function overlayBiz(
     addrShort: live.gbp.address ?? (live.gbp.hasAddressListed === false ? 'Hidden' : heroOn ? example.addrShort : '…'),
     desc: live.gbp.hasDescription,
     descUnknown:
-      !heroOn ||
-      (!live.gbp.hasDescription &&
-        live.gbp.gbpInfoLoaded !== true &&
-        Boolean(ready) &&
-        !(ready && ready.pack && ready.website && ready.ai)),
+      live.gbp.descriptionUnknown === true ||
+      (!live.gbp.hasDescription && live.gbp.gbpInfoLoaded !== true && !live.gbp.description),
     description: live.gbp.description,
     descKeyword: fit?.keyword,
     descServices: fit?.services,
@@ -693,13 +706,15 @@ function ghostBiz(name: string, pack: number | null, you = false): ExampleBiz {
   };
 }
 
-/** Profile line-by-line waits for DataForSEO About + photo counts. */
+/** Profile board: wait for DFS About/photos when they are coming; once the
+ *  pack stage is done, show the board even if that vendor never answered. */
 export function profileBoardReady(report: PublicReport): boolean {
   const ready = report.ready;
   if (!ready) return true;
   if (ready.hero && ready.pack && ready.website && ready.ai) return true;
   if (!ready.hero || report.businesses.length === 0) return false;
-  return report.businesses.every((b) => b.gbp.gbpInfoLoaded === true);
+  if (report.businesses.every((b) => b.gbp.gbpInfoLoaded === true)) return true;
+  return Boolean(ready.pack);
 }
 
 function mergeReport(report: PublicReport): {
@@ -1450,19 +1465,24 @@ export function renderReportHtml(report: PublicReport): string {
       avg: avg.toFixed(1),
       avgColor: b.you ? (avg < 1 ? N : OR) : INK,
       bars: ws.map((w) => ({
-        h: w ? Math.max(10, Math.round((w / maxW) * 100)) : 4,
+        count: w,
+        // Leave room above the bar for the count label inside the 80px chart.
+        h: w ? Math.max(10, Math.round((w / maxW) * 56)) : 4,
         color: w ? (b.you ? OR : INK) : '#e3e3e3',
+        labelColor: w ? (b.you ? OR : INK) : '#c4c4c4',
       })),
       active: `${active}/${weeksN}`,
       activeColor: active === weeksN ? Y : active <= weeksN / 2 ? N : INK,
     };
   });
 
+  // About + photo counts only exist when DataForSEO My Business Info returned.
+  const gbpInfoAvailable = orderGbp.some((b) => !b.descUnknown);
   const gbpRows = [
     row('Keyword in business name', `More relevant for people searching “${marketQuery}”`, orderGbp, (b) => {
       const fit = nameKeywordFit(b.name, keyword);
       if (fit === 'yes') return yes(`“${marketQuery}”`);
-      if (fit === 'weak') return part(`says “${weakNameStemLabel(keyword)}”`);
+      if (fit === 'weak') return part(`says “${nameKeywordWeakLabel(b.name, keyword)}”`);
       return no('not in name');
     }),
     row('Primary category', 'The primary category you selected', orderGbp, (b) =>
@@ -1470,23 +1490,27 @@ export function renderReportHtml(report: PublicReport): string {
     ),
     row('Secondary categories', 'The additional categories you selected', orderGbp, (b) => num(b.secondary, 'added', b.secondary <= 1 ? N : INK)),
     row('Address shown', 'Street address on the pin', orderGbp, (b) => (b.address ? yes(b.addrShort) : no('hidden'))),
-    row('Business description', 'Keyword, services, and cities in the About', orderGbp, (b) => {
-      if (b.descUnknown) return part('checking…');
-      if (!b.desc) return no('missing');
-      const graded = b.descKeyword != null || b.descServices != null || b.descLocations != null;
-      if (!graded) return yes('written');
-      const bits = [
-        b.descKeyword ? 'keyword' : '',
-        b.descServices ? 'services' : '',
-        b.descLocations ? 'locations' : '',
-      ].filter(Boolean);
-      if (bits.length === 3) return yes('keyword · services · locations');
-      if (bits.length) return part(bits.join(' · '));
-      return part('written, no keyword');
-    }),
-    row('Photos on profile', 'Images on the listing', orderGbp, (b) =>
-      b.photos ? num(fmt(b.photos), 'photos') : b.descUnknown ? part('checking…') : no('none listed')
-    ),
+    ...(gbpInfoAvailable
+      ? [
+          row('Business description', 'Keyword, services, and cities in the About', orderGbp, (b) => {
+            if (b.descUnknown) return part('—');
+            if (!b.desc) return no('missing');
+            const graded = b.descKeyword != null || b.descServices != null || b.descLocations != null;
+            if (!graded) return yes('written');
+            const bits = [
+              b.descKeyword ? 'keyword' : '',
+              b.descServices ? 'services' : '',
+              b.descLocations ? 'locations' : '',
+            ].filter(Boolean);
+            if (bits.length === 3) return yes('keyword · services · locations');
+            if (bits.length) return part(bits.join(' · '));
+            return part('written, no keyword');
+          }),
+          row('Photos on profile', 'Images on the listing', orderGbp, (b) =>
+            b.descUnknown ? part('—') : b.photos ? num(fmt(b.photos), 'photos') : no('none listed')
+          ),
+        ]
+      : []),
     row('Hours listed', 'Opening hours on the listing', orderGbp, (b) => (b.hours ? yes('listed') : no('missing'))),
     row('Book online', 'The Book button on the Google listing', orderGbp, (b) => bookOnlineCell(b.book)),
     row('Phone on profile', 'Call button on the listing', orderGbp, (b) => (b.phone ? yes('listed') : no('missing'))),
@@ -2095,7 +2119,12 @@ export function renderReportHtml(report: PublicReport): string {
                 </div>
               </div>
               <div class="rpt-rev-avg"><b style="color:${b.avgColor}">${b.avg}</b><span>reviews / week</span></div>
-              <div class="rpt-rev-bars">${b.bars.map((w) => `<i style="height:${w.h}%;background:${w.color}"></i>`).join('')}</div>
+              <div class="rpt-rev-bars">${b.bars
+                .map(
+                  (w) =>
+                    `<span class="rpt-rev-col"><em style="color:${w.labelColor}">${w.count > 0 ? w.count : ''}</em><i style="height:${w.h}px;background:${w.color}"></i></span>`
+                )
+                .join('')}</div>
               <div class="rpt-rev-axis"><span>${weeksN} wks ago</span><span>this week</span></div>
               <div class="rpt-rev-foot"><div><b style="color:${b.activeColor}">${b.active}</b><span>weeks with a review</span></div><div class="is-right"><b>${fmt(b.reviews)}</b><span>total · ${b.rating.toFixed(1)} ★</span></div></div>
             </article>`
@@ -2115,8 +2144,8 @@ export function renderReportHtml(report: PublicReport): string {
       <div class="rpt-rank-hold" role="status">
         <span class="rpt-spin" aria-hidden="true"></span>
         <div>
-          <div class="rpt-rank-hold-title">Pulling About and photos from each Google listing.</div>
-          <div class="rpt-rank-hold-sub">This board waits until the business description and photo counts are in for every shop.</div>
+          <div class="rpt-rank-hold-title">Pulling each Google listing.</div>
+          <div class="rpt-rank-hold-sub">Categories, hours, and booking load with the Map Pack. About and photos appear when that data is available.</div>
         </div>
       </div>
     </section>`
