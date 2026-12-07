@@ -113,6 +113,10 @@ export type ExampleBiz = {
   schema: boolean;
   schemaTypes?: string[];
   sitemap: number;
+  /** Approximate Google-indexed URLs (`site:` estimate). */
+  indexedPages?: number;
+  /** Indexed ÷ sitemap (optional; derived from indexedPages / sitemap when omitted). */
+  indexedRatio?: number;
   servicePages: number;
   locationPages: number;
   psi: number;
@@ -191,6 +195,8 @@ export const EXAMPLE_BIZ: ExampleBiz[] = [
     kwCity: 10,
     schema: true,
     sitemap: 200,
+    indexedPages: 148,
+    indexedRatio: 0.74,
     servicePages: 6,
     locationPages: 0,
     psi: 57,
@@ -285,6 +291,8 @@ export const EXAMPLE_BIZ: ExampleBiz[] = [
     kwCity: 5,
     schema: true,
     sitemap: 200,
+    indexedPages: 176,
+    indexedRatio: 0.88,
     servicePages: 0,
     locationPages: 6,
     psi: 30,
@@ -379,6 +387,8 @@ export const EXAMPLE_BIZ: ExampleBiz[] = [
     kwCity: 15,
     schema: true,
     sitemap: 200,
+    indexedPages: 192,
+    indexedRatio: 0.96,
     servicePages: 6,
     locationPages: 0,
     psi: 70,
@@ -469,6 +479,8 @@ export const EXAMPLE_BIZ: ExampleBiz[] = [
     kwCity: 0,
     schema: false,
     sitemap: 81,
+    indexedPages: 28,
+    indexedRatio: 0.35,
     servicePages: 2,
     locationPages: 1,
     psi: 98,

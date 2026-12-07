@@ -112,6 +112,10 @@ export type PublicReportBusiness = {
     phoneFound: boolean;
     schemaTypes: string[];
     sitemapPages: number;
+    /** Approximate Google-indexed URLs (`site:` estimate). */
+    indexedPages?: number;
+    /** Indexed ÷ sitemap, capped at 1. Winner = highest ratio. */
+    indexedRatio?: number;
     servicePages: number;
     locationPages: number;
     hasPrivacyPolicy: boolean;
@@ -603,6 +607,16 @@ function overlayBiz(
     schema: (live.website?.schemaTypes.length ?? 0) > 0,
     schemaTypes: live.website?.schemaTypes ?? [],
     sitemap: live.website?.sitemapPages ?? (siteOn ? example.sitemap : 0),
+    indexedPages:
+      live.website?.indexedPages ?? (siteOn ? example.indexedPages : undefined),
+    indexedRatio:
+      live.website?.indexedRatio ??
+      (siteOn
+        ? example.indexedRatio ??
+          (example.indexedPages != null && example.sitemap > 0
+            ? Math.min(1, example.indexedPages / example.sitemap)
+            : undefined)
+        : undefined),
     servicePages: live.website?.servicePages ?? (siteOn ? example.servicePages : 0),
     locationPages: live.website?.locationPages ?? (siteOn ? example.locationPages : 0),
     psi: live.website?.performanceScore ?? (siteOn ? example.psi : 0),
@@ -670,6 +684,8 @@ function ghostBiz(name: string, pack: number | null, you = false): ExampleBiz {
     schema: false,
     schemaTypes: [],
     sitemap: 0,
+    indexedPages: undefined,
+    indexedRatio: undefined,
     servicePages: 0,
     locationPages: 0,
     psi: 0,
@@ -812,7 +828,7 @@ function speedScoreOf(b: ExampleBiz, bestLcp: number): number {
 
 function siteScoreOf(
   b: ExampleBiz,
-  extras?: { altPlace: number; kwPlace: number }
+  extras?: { altPlace: number; kwPlace: number; indexedPlace: number }
 ): number {
   let score = 10;
   if (b.titleKw === 'yes') score += 12;
@@ -822,6 +838,7 @@ function siteScoreOf(
   if (b.h2Kw > 0) score += 8;
   score += packRankPoints(extras?.altPlace ?? 0);
   score += packRankPoints(extras?.kwPlace ?? 0);
+  score += packRankPoints(extras?.indexedPlace ?? 0);
   if (b.schema) score += 8;
   if (b.servicePages > 0) score += 8;
   if (b.locationPages > 0) score += 4;
@@ -843,11 +860,17 @@ function applyWebsiteScores(biz: ExampleBiz[]): void {
   const bestLcp = measured.length ? Math.min(...measured) : 0;
   const altTotals = biz.map((b) => b.altBoth);
   const kwTotals = biz.map((b) => b.kwMentions);
+  const indexedMillis = biz.map((b) =>
+    b.indexedRatio != null && b.indexedRatio > 0 ? Math.round(b.indexedRatio * 1000) : 0
+  );
   for (const b of biz) {
     const speed = speedScoreOf(b, bestLcp);
+    const indexedValue =
+      b.indexedRatio != null && b.indexedRatio > 0 ? Math.round(b.indexedRatio * 1000) : 0;
     const site = siteScoreOf(b, {
       altPlace: packPlace(b.altBoth, altTotals),
       kwPlace: packPlace(b.kwMentions, kwTotals),
+      indexedPlace: packPlace(indexedValue, indexedMillis),
     });
     b.scores.spd = speed;
     b.scores.site = site;
@@ -1670,6 +1693,28 @@ export function renderReportHtml(report: PublicReport): string {
     ),
     row('Service pages', 'One page per service', orderWeb, (b) => num(b.servicePages, 'pages', b.servicePages < 3 ? N : INK)),
     row('Location pages', 'One page per city served', orderWeb, (b) => num(b.locationPages, 'pages')),
+    row(
+      'Pages indexed vs sitemap',
+      'Google site: estimate ÷ sitemap URLs · best ratio wins',
+      orderWeb,
+      (b) => {
+        if (b.indexedPages == null || b.sitemap <= 0) {
+          return num('—', b.sitemap > 0 ? 'no index estimate' : 'no sitemap');
+        }
+        const millis =
+          b.indexedRatio != null && b.indexedRatio > 0 ? Math.round(b.indexedRatio * 1000) : 0;
+        const place = packPlace(
+          millis,
+          orderWeb.map((x) =>
+            x.indexedRatio != null && x.indexedRatio > 0 ? Math.round(x.indexedRatio * 1000) : 0
+          )
+        );
+        const placeLabel = place ? `#${place}` : 'none';
+        const color = place === 1 ? INK : place === 2 ? OR : N;
+        const pct = Math.round((b.indexedRatio ?? 0) * 100);
+        return num(`${pct}%`, `${placeLabel} · ${b.indexedPages} indexed / ${b.sitemap} sitemap`, color);
+      }
+    ),
     row('SSL (https)', 'Padlock in the browser', orderWeb, (b) => (b.ssl ? yes('secure') : no('not secure'))),
     row('Privacy policy', 'The privacy page Google expects', orderWeb, (b) =>
       b.privacy ? yes('listed') : no('missing')
