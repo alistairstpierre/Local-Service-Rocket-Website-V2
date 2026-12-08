@@ -140,8 +140,9 @@
       "dek": "Water damage marketing on Google — same spine as Dry Duck. GBP, LSA, Search, booked jobs.",
       "date": "December 8, 2026",
       "publishAfter": "2026-12-08",
-      "status": "ready",
-      "seo": "water damage marketing"
+      "status": "published",
+      "seo": "water damage marketing",
+      "publishedOn": "2026-12-08"
     },
     {
       "slug": "tree-service-google-marketing",
