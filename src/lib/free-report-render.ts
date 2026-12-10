@@ -207,6 +207,7 @@ export type PublicPackResult = {
 export type PublicPackSearch = {
   kind: 'near-me' | 'city' | 'emergency';
   query: string;
+  monthlySearches?: number | null;
   results: PublicPackResult[];
 };
 
@@ -1322,8 +1323,12 @@ function phoneHtml(
         <span>#${hidden.position}</span>
       </div>`
     : you.foot;
+  const volLabel =
+    typeof search.monthlySearches === 'number' && search.monthlySearches > 0
+      ? ` · ${fmt(search.monthlySearches)}/mo`
+      : '';
   return `<div class="rpt-phone${featured ? ' is-best' : ''}">
-    <div class="rpt-phone-kicker${featured ? ' is-best' : ''}">${esc(label)}</div>
+    <div class="rpt-phone-kicker${featured ? ' is-best' : ''}">${esc(label)}${esc(volLabel)}</div>
     <div class="rpt-phone-body">
       <div class="rpt-phone-bar"><span>9:41</span><span>●●● ▲ ▮</span></div>
       <div class="rpt-phone-q"><i></i><span>${esc(search.query)}</span></div>
