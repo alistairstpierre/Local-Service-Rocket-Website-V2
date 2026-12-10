@@ -130,7 +130,7 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
           <p class="search-hint" id="keyword-waiting">Add your industry and business location above to pull your top search keywords.</p>
           <div id="keyword-loading" class="kw-loading" hidden>
             <span class="kw-spinner" aria-hidden="true"></span>
-            <span>Checking Google Keyword Planner…</span>
+            <span>Checking Google Keyword Planner… this can take up to a minute.</span>
           </div>
           <div id="keyword-pills" class="kw-pills" hidden></div>
           <input
@@ -816,7 +816,7 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
   const kwCache = new Map<string, { primary: string; options: KeywordOption[] }>();
 
   function kwCacheKey(): string {
-    return `${tradeInput.value.trim().toLowerCase()}|${cityInput.value.trim().toLowerCase()}`;
+    return tradeInput.value.trim().toLowerCase();
   }
 
   function formatMonthlyVolume(vol: number | null): string {
@@ -860,6 +860,47 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
     if (keywordInput) keywordInput.hidden = !kwCustomMode;
   }
 
+  const KW_CLIENT_TIMEOUT_MS = 110_000;
+  const kwRequests = new Map<string, Promise<{ primary: string; options: KeywordOption[] }>>();
+
+  function fetchKeywords(industry: string, city: string): Promise<{ primary: string; options: KeywordOption[] }> {
+    const key = industry.toLowerCase();
+    const existing = kwRequests.get(key);
+    if (existing) return existing;
+    const apiUrl = form.dataset.apiUrl || '';
+    const params = new URLSearchParams({ industry });
+    if (city.length >= 2) params.set('city', city);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), KW_CLIENT_TIMEOUT_MS);
+    const request = (async () => {
+      const res = await fetch(`${apiUrl}/api/keywords?${params}`, { signal: controller.signal });
+      if (!res.ok) throw new Error(`lookup failed (${res.status})`);
+      const data = (await res.json()) as {
+        primary?: string;
+        topKeywords?: string[];
+        options?: KeywordOption[];
+      };
+      const rawOptions = Array.isArray(data.options) && data.options.length
+        ? data.options.filter((o) => Boolean(o?.keyword))
+        : (data.topKeywords || []).filter(Boolean).map((keyword) => ({ keyword, avgMonthlySearches: null }));
+      const primary = data.primary || rawOptions[0]?.keyword || industry;
+      const options = rawOptions.length ? rawOptions : [{ keyword: primary, avgMonthlySearches: null }];
+      kwCache.set(key, { primary, options });
+      return { primary, options };
+    })();
+    kwRequests.set(key, request);
+    request
+      .catch(() => kwRequests.delete(key))
+      .finally(() => window.clearTimeout(timer));
+    return request;
+  }
+
+  function prewarmKeywords() {
+    const industry = tradeInput.value.trim();
+    if (industry.length < 2 || !form.dataset.apiUrl) return;
+    fetchKeywords(industry, cityInput.value.trim()).catch(() => {});
+  }
+
   function scheduleKeywordLookup(immediate = false) {
     const industry = tradeInput.value.trim();
     const city = cityInput.value.trim();
@@ -889,6 +930,7 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
     }
     const cached = kwCache.get(key);
     if (cached) {
+      window.clearTimeout(kwTimer);
       setKeywordLoading(false);
       if (keywordInput && !kwTouched) keywordInput.value = cached.primary;
       renderKeywordPills(cached.options);
@@ -903,21 +945,8 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
     kwTimer = window.setTimeout(async () => {
       const gen = ++kwGen;
       try {
-        const params = new URLSearchParams({ industry, city });
-        const res = await fetch(`${apiUrl}/api/keywords?${params}`);
+        const { primary, options } = await fetchKeywords(industry, city);
         if (gen !== kwGen) return;
-        if (!res.ok) throw new Error('lookup failed');
-        const data = (await res.json()) as {
-          primary?: string;
-          topKeywords?: string[];
-          options?: KeywordOption[];
-        };
-        const rawOptions = Array.isArray(data.options) && data.options.length
-          ? data.options.filter((o) => Boolean(o?.keyword))
-          : (data.topKeywords || []).filter(Boolean).map((keyword) => ({ keyword, avgMonthlySearches: null }));
-        const primary = data.primary || rawOptions[0]?.keyword || industry;
-        const options = rawOptions.length ? rawOptions : [{ keyword: primary, avgMonthlySearches: null }];
-        kwCache.set(key, { primary, options });
         setKeywordLoading(false);
         if (keywordInput && !kwTouched) keywordInput.value = primary;
         renderKeywordPills(options);
@@ -974,9 +1003,12 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
     if (placeInput.value) clearPick();
     else if (cityReady() && bizInput.value.trim().length >= 2) scheduleSearch(true);
     else hideResults();
+    if (immediateKw) prewarmKeywords();
     scheduleKeywordLookup(immediateKw);
     syncSubmit();
   }
+
+  tradeInput.addEventListener('change', prewarmKeywords);
 
   tradeInput.addEventListener('focus', () => {
     renderIndustryResults(tradeInput.value);
