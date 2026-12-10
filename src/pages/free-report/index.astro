@@ -125,8 +125,9 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
           <input type="hidden" name="placeId" id="place-id" />
         </div>
 
-        <div class="keyword-field" id="keyword-block" hidden>
+        <div class="keyword-field locked" id="keyword-block">
           <label for="keyword-input">Main search keyword</label>
+          <p class="search-hint" id="keyword-waiting">Add your industry and city above to pull your top search keywords.</p>
           <div id="keyword-loading" class="kw-loading" hidden>
             <span class="kw-spinner" aria-hidden="true"></span>
             <span>Checking Google Keyword Planner…</span>
@@ -800,6 +801,7 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
     if (tradeInput.value.trim().length >= 2) scheduleKeywordLookup();
   });
   const keywordBlock = document.getElementById('keyword-block');
+  const keywordWaitingEl = document.getElementById('keyword-waiting');
   const keywordLoadingEl = document.getElementById('keyword-loading');
   const keywordInput = document.getElementById('keyword-input') as HTMLInputElement | null;
   const keywordPillsEl = document.getElementById('keyword-pills');
@@ -863,10 +865,20 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
     const city = cityInput.value.trim();
     if (!keywordBlock) return;
     if (industry.length < 2 || city.length < 2) {
-      keywordBlock.hidden = true;
+      window.clearTimeout(kwTimer);
+      keywordBlock.classList.add('locked');
+      if (keywordWaitingEl) keywordWaitingEl.hidden = false;
+      setKeywordLoading(false);
+      if (keywordPillsEl) {
+        keywordPillsEl.hidden = true;
+        keywordPillsEl.innerHTML = '';
+      }
+      if (keywordInput) keywordInput.hidden = true;
+      if (keywordHintEl) keywordHintEl.hidden = true;
       return;
     }
-    keywordBlock.hidden = false;
+    keywordBlock.classList.remove('locked');
+    if (keywordWaitingEl) keywordWaitingEl.hidden = true;
     const apiUrl = form.dataset.apiUrl || '';
     if (!apiUrl) return;
     const key = kwCacheKey();
