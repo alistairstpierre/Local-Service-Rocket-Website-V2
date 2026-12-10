@@ -100,20 +100,6 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
           <input type="text" name="city" id="city-input" autocomplete="address-level2" required maxlength="120" placeholder="Tampa, FL" />
         </label>
 
-        <div class="keyword-field" id="keyword-block" hidden>
-          <label for="keyword-input">Main search keyword</label>
-          <input
-            type="text"
-            name="keyword"
-            id="keyword-input"
-            autocomplete="off"
-            maxlength="80"
-            placeholder="e.g. car window tinting"
-          />
-          <div id="keyword-pills" class="kw-pills" hidden></div>
-          <p class="industry-hint" id="keyword-hint">Monthly search volume directly from Google Keyword Planner — pick one or type your own.</p>
-        </div>
-
         <label>
           Email
           <input type="email" name="email" id="email-input" autocomplete="email" required maxlength="160" placeholder="you@yourshop.com" />
@@ -137,6 +123,25 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
           </div>
           <input type="hidden" name="businessName" id="business-name" />
           <input type="hidden" name="placeId" id="place-id" />
+        </div>
+
+        <div class="keyword-field" id="keyword-block" hidden>
+          <label for="keyword-input">Main search keyword</label>
+          <div id="keyword-loading" class="kw-loading" hidden>
+            <span class="kw-spinner" aria-hidden="true"></span>
+            <span>Checking Google Keyword Planner…</span>
+          </div>
+          <div id="keyword-pills" class="kw-pills" hidden></div>
+          <input
+            type="text"
+            name="keyword"
+            id="keyword-input"
+            autocomplete="off"
+            maxlength="80"
+            placeholder="Type your custom keyword"
+            hidden
+          />
+          <p class="industry-hint" id="keyword-hint" hidden></p>
         </div>
 
         <div class="hp" aria-hidden="true">
@@ -795,6 +800,7 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
     if (tradeInput.value.trim().length >= 2) scheduleKeywordLookup();
   });
   const keywordBlock = document.getElementById('keyword-block');
+  const keywordLoadingEl = document.getElementById('keyword-loading');
   const keywordInput = document.getElementById('keyword-input') as HTMLInputElement | null;
   const keywordPillsEl = document.getElementById('keyword-pills');
   const keywordHintEl = document.getElementById('keyword-hint');
@@ -802,8 +808,9 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
   let kwTimer = 0;
   let kwGen = 0;
   let kwTouched = false;
+  let kwCustomMode = false;
   let lastKwKey = '';
-  const KW_HINT_READY = 'Monthly search volume directly from Google Keyword Planner — pick one or type your own.';
+  const KW_HINT_READY = 'US monthly search volume from Google Keyword Planner — pick one below.';
   const kwCache = new Map<string, { primary: string; options: KeywordOption[] }>();
 
   function kwCacheKey(): string {
@@ -815,6 +822,18 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
     return `${vol.toLocaleString('en-US')}/mo`;
   }
 
+  function setKeywordLoading(loading: boolean) {
+    if (keywordLoadingEl) keywordLoadingEl.hidden = !loading;
+    if (loading) {
+      if (keywordPillsEl) {
+        keywordPillsEl.hidden = true;
+        keywordPillsEl.innerHTML = '';
+      }
+      if (keywordInput) keywordInput.hidden = true;
+      if (keywordHintEl) keywordHintEl.hidden = true;
+    }
+  }
+
   function renderKeywordPills(options: KeywordOption[]) {
     if (!keywordPillsEl) return;
     if (!options.length) {
@@ -823,50 +842,56 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
       return;
     }
     const active = (keywordInput?.value || '').trim().toLowerCase();
-    keywordPillsEl.innerHTML = options
+    const optionHtml = options
       .map((opt) => {
         const kw = opt.keyword;
-        const isActive = kw.toLowerCase() === active;
+        const isActive = !kwCustomMode && kw.toLowerCase() === active;
         const safe = kw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
         const vol = formatMonthlyVolume(opt.avgMonthlySearches);
         const volHtml = vol ? `<span class="kw-vol">${vol}</span>` : '';
         return `<button type="button" class="kw-pill${isActive ? ' active' : ''}" data-kw="${safe}"><span>${safe}</span>${volHtml}</button>`;
       })
       .join('');
+    const customBtn = `<button type="button" class="kw-pill kw-pill-custom${kwCustomMode ? ' active' : ''}" data-custom="1">Use a custom keyword instead</button>`;
+    keywordPillsEl.innerHTML = optionHtml + customBtn;
     keywordPillsEl.hidden = false;
+    if (keywordInput) keywordInput.hidden = !kwCustomMode;
   }
 
   function scheduleKeywordLookup(immediate = false) {
     const industry = tradeInput.value.trim();
+    const city = cityInput.value.trim();
     if (!keywordBlock) return;
-    if (industry.length < 2) {
+    if (industry.length < 2 || city.length < 2) {
       keywordBlock.hidden = true;
       return;
     }
     keywordBlock.hidden = false;
     const apiUrl = form.dataset.apiUrl || '';
     if (!apiUrl) return;
-    const city = cityInput.value.trim();
     const key = kwCacheKey();
     if (key !== lastKwKey) {
       lastKwKey = key;
       kwTouched = false;
+      kwCustomMode = false;
     }
     const cached = kwCache.get(key);
     if (cached) {
+      setKeywordLoading(false);
       if (keywordInput && !kwTouched) keywordInput.value = cached.primary;
       renderKeywordPills(cached.options);
-      if (keywordHintEl) keywordHintEl.textContent = KW_HINT_READY;
+      if (keywordHintEl) {
+        keywordHintEl.textContent = KW_HINT_READY;
+        keywordHintEl.hidden = false;
+      }
       return;
     }
     window.clearTimeout(kwTimer);
-    if (keywordHintEl) keywordHintEl.textContent = 'Pulling search volume from Google Keyword Planner…';
-    renderKeywordPills([]);
+    setKeywordLoading(true);
     kwTimer = window.setTimeout(async () => {
       const gen = ++kwGen;
       try {
-        const params = new URLSearchParams({ industry });
-        if (city.length >= 2) params.set('city', city);
+        const params = new URLSearchParams({ industry, city });
         const res = await fetch(`${apiUrl}/api/keywords?${params}`);
         if (gen !== kwGen) return;
         if (!res.ok) throw new Error('lookup failed');
@@ -881,29 +906,52 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
         const primary = data.primary || rawOptions[0]?.keyword || industry;
         const options = rawOptions.length ? rawOptions : [{ keyword: primary, avgMonthlySearches: null }];
         kwCache.set(key, { primary, options });
+        setKeywordLoading(false);
         if (keywordInput && !kwTouched) keywordInput.value = primary;
         renderKeywordPills(options);
-        if (keywordHintEl) keywordHintEl.textContent = KW_HINT_READY;
+        if (keywordHintEl) {
+          keywordHintEl.textContent = KW_HINT_READY;
+          keywordHintEl.hidden = false;
+        }
       } catch {
         if (gen !== kwGen) return;
-        if (keywordHintEl) keywordHintEl.textContent = 'Type the main search keyword homeowners use (or leave as your industry).';
+        setKeywordLoading(false);
+        kwCustomMode = true;
+        if (keywordInput) {
+          keywordInput.hidden = false;
+          if (!kwTouched) keywordInput.value = industry;
+        }
+        if (keywordHintEl) {
+          keywordHintEl.textContent = 'Type the main search keyword homeowners use (or leave as your industry).';
+          keywordHintEl.hidden = false;
+        }
       }
     }, immediate ? 0 : 600);
   }
 
   keywordInput?.addEventListener('input', () => {
     kwTouched = true;
-    const cached = kwCache.get(kwCacheKey());
-    if (cached) renderKeywordPills(cached.options);
   });
 
   keywordPillsEl?.addEventListener('click', (event) => {
     const btn = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>('.kw-pill');
-    const kw = btn?.dataset.kw;
-    if (!kw || !keywordInput) return;
+    if (!btn || !keywordInput) return;
+    const cached = kwCache.get(kwCacheKey());
+    if (btn.dataset.custom === '1') {
+      kwCustomMode = true;
+      kwTouched = true;
+      keywordInput.hidden = false;
+      if (cached) renderKeywordPills(cached.options);
+      keywordInput.focus();
+      keywordInput.select();
+      return;
+    }
+    const kw = btn.dataset.kw;
+    if (!kw) return;
+    kwCustomMode = false;
     kwTouched = true;
     keywordInput.value = kw;
-    const cached = kwCache.get(kwCacheKey());
+    keywordInput.hidden = true;
     if (cached) renderKeywordPills(cached.options);
   });
 
@@ -1057,6 +1105,26 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
     display: flex;
     flex-direction: column;
     gap: 6px;
+  }
+  .kw-loading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: #6b7280;
+    padding: 6px 0;
+  }
+  .kw-spinner {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 2px solid #e5e7eb;
+    border-top-color: var(--orange, #e8590c);
+    animation: kw-spin 0.7s linear infinite;
+    flex-shrink: 0;
+  }
+  @keyframes kw-spin {
+    to { transform: rotate(360deg); }
   }
   .kw-pills {
     display: flex;
