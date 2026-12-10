@@ -802,7 +802,8 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
   let kwGen = 0;
   let kwTouched = false;
   let lastKwKey = '';
-  const kwCache = new Map<string, { primary: string; options: KeywordOption[]; location?: string }>();
+  const KW_HINT_READY = 'Monthly search volume directly from Google Keyword Planner — pick one or type your own.';
+  const kwCache = new Map<string, { primary: string; options: KeywordOption[] }>();
 
   function kwCacheKey(): string {
     return `${tradeInput.value.trim().toLowerCase()}|${cityInput.value.trim().toLowerCase()}`;
@@ -854,20 +855,11 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
     if (cached) {
       if (keywordInput && !kwTouched) keywordInput.value = cached.primary;
       renderKeywordPills(cached.options);
-      const loc = cached.location || (city.length >= 2 ? city : '');
-      if (keywordHintEl) {
-        keywordHintEl.textContent = loc
-          ? `Monthly search volume for ${loc} directly from Google Keyword Planner — pick one or type your own.`
-          : 'Monthly search volume directly from Google Keyword Planner — pick one or type your own.';
-      }
+      if (keywordHintEl) keywordHintEl.textContent = KW_HINT_READY;
       return;
     }
     window.clearTimeout(kwTimer);
-    if (keywordHintEl) {
-      keywordHintEl.textContent = city.length >= 2
-        ? `Pulling local search volume for ${city} from Google Keyword Planner…`
-        : 'Pulling search volume from Google Keyword Planner…';
-    }
+    if (keywordHintEl) keywordHintEl.textContent = 'Pulling search volume from Google Keyword Planner…';
     renderKeywordPills([]);
     kwTimer = window.setTimeout(async () => {
       const gen = ++kwGen;
@@ -881,22 +873,16 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
           primary?: string;
           topKeywords?: string[];
           options?: KeywordOption[];
-          location?: string;
         };
         const rawOptions = Array.isArray(data.options) && data.options.length
           ? data.options.filter((o) => Boolean(o?.keyword))
           : (data.topKeywords || []).filter(Boolean).map((keyword) => ({ keyword, avgMonthlySearches: null }));
         const primary = data.primary || rawOptions[0]?.keyword || industry;
         const options = rawOptions.length ? rawOptions : [{ keyword: primary, avgMonthlySearches: null }];
-        const loc = data.location || (city.length >= 2 ? city : '');
-        kwCache.set(key, { primary, options, location: loc || undefined });
+        kwCache.set(key, { primary, options });
         if (keywordInput && !kwTouched) keywordInput.value = primary;
         renderKeywordPills(options);
-        if (keywordHintEl) {
-          keywordHintEl.textContent = loc
-            ? `Monthly search volume for ${loc} directly from Google Keyword Planner — pick one or type your own.`
-            : 'Monthly search volume directly from Google Keyword Planner — pick one or type your own.';
-        }
+        if (keywordHintEl) keywordHintEl.textContent = KW_HINT_READY;
       } catch {
         if (gen !== kwGen) return;
         if (keywordHintEl) keywordHintEl.textContent = 'Type the main search keyword homeowners use (or leave as your industry).';
