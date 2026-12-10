@@ -96,8 +96,8 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
         </div>
 
         <label>
-          Business city and state
-          <input type="text" name="city" id="city-input" autocomplete="address-level2" required maxlength="120" placeholder="Tampa, FL" />
+          Business location
+          <input type="text" name="city" id="city-input" autocomplete="address-level2" required maxlength="120" placeholder="e.g. Tampa, FL or London, UK" />
         </label>
 
         <label>
@@ -107,7 +107,7 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
 
         <div class="search locked" id="search-block">
           <label for="gbp-search">Select your Google Business Profile</label>
-          <p class="search-hint" id="search-hint">Add the business city and state first so we can find the right listing.</p>
+          <p class="search-hint" id="search-hint">Add your business location first so we can find the right listing.</p>
           <div id="biz-picked" class="picked" hidden></div>
           <div id="search-wrap" class="search-wrap" hidden>
             <span class="mag" aria-hidden="true"></span>
@@ -127,7 +127,7 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
 
         <div class="keyword-field locked" id="keyword-block">
           <label for="keyword-input">Main search keyword</label>
-          <p class="search-hint" id="keyword-waiting">Add your industry and city above to pull your top search keywords.</p>
+          <p class="search-hint" id="keyword-waiting">Add your industry and business location above to pull your top search keywords.</p>
           <div id="keyword-loading" class="kw-loading" hidden>
             <span class="kw-spinner" aria-hidden="true"></span>
             <span>Checking Google Keyword Planner…</span>
@@ -1076,7 +1076,7 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
       return;
     }
     if (payload.city.length < 2) {
-      setError('Add the business city and state so we search from the right place.');
+      setError('Add your business location so we search from the right place.');
       return;
     }
     if (!apiUrl) {
