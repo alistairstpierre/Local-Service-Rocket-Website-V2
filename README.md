@@ -195,6 +195,7 @@ Old service URLs (`/services/paid-ads`, `/local-seo`, `/websites`, `/hiring`, `/
 │   │   ├── image-sizes.json      # GENERATED intrinsic sizes, prevents layout shift
 │   │   ├── pricing-tiers.ts      # Hidden fee cards (PricingOffer unused while audit is the CTA)
 │   │   ├── schema.ts             # Shared JSON-LD helpers (Part 5 of SEO guide)
+│   │   ├── lsa-industries.ts     # Google LSA business-type autocomplete list for /free-report
 │   │   └── trades.ts             # Who We Help trade landing copy + slugs
 │   ├── layouts/
 │   │   ├── BaseLayout.astro      # Shell + canonical/OG/Twitter (+ optional JSON-LD + Google Ads)

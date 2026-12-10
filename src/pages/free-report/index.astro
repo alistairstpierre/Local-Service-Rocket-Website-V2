@@ -6,11 +6,12 @@
    stay on Railway. */
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import Picture from '../../components/Picture.astro';
+import { LSA_INDUSTRIES } from '../../data/lsa-industries';
 import { absoluteUrl, breadcrumbList, graph, webPageNode } from '../../data/schema';
 
-const title = 'Free Google Report for Electricians & Plumbers | Local Service Rocket';
+const title = 'Free Google Report for Local Service Businesses | Local Service Rocket';
 const description =
-  'See who ranks highest for electricians or plumbers in your city, and why. We put your Google Business Profile, website, and AI search next to the Map Pack.';
+  'See who ranks highest for your industry in your city, and why. We put your Google Business Profile, website, and AI search next to the Map Pack.';
 const pageUrl = absoluteUrl('/free-report/');
 const jsonLd = graph([
   webPageNode({ pageUrl, name: title, description }),
@@ -43,10 +44,10 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
           <img src="/assets/trade-electrical.svg" alt="" width="14" height="14" id="hero-trade-icon" />
           FREE REPORT · YOU VS YOUR MAP PACK
         </div>
-        <h1>See who ranks highest for your trade in your city, and why.</h1>
+        <h1>See who ranks highest for your industry in your city, and why.</h1>
         <p class="lede">
-          Pick electrician or plumber. We pull your Google Business Profile, website, and
-          AI search results and put them next to the three shops in your Map Pack. Not just
+          Pick your industry (or type your own). We pull your Google Business Profile, website, and
+          AI search results and put them next to the three businesses in your Map Pack. Not just
           the order. What's behind it, line by line.
         </p>
         <ul class="checks">
@@ -73,13 +74,26 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
           <div class="card-sub">20 seconds to fill in. Report builds in about 2 minutes and fills in as we go.</div>
         </div>
 
-        <label>
-          Your trade
-          <select name="trade" id="trade-input" required>
-            <option value="electrician">Electrician</option>
-            <option value="plumber">Plumber</option>
-          </select>
-        </label>
+        <div class="industry-field">
+          <label for="trade-input">Your industry</label>
+          <div class="industry-wrap">
+            <input
+              type="text"
+              name="trade"
+              id="trade-input"
+              required
+              autocomplete="off"
+              maxlength="80"
+              placeholder="e.g. Electrician, Plumber, Roofer, HVAC…"
+              aria-autocomplete="list"
+              aria-controls="industry-results"
+              aria-expanded="false"
+            />
+            <div id="industry-results" class="results" role="listbox" hidden></div>
+          </div>
+          <p class="industry-hint">Start typing to match your business type — or type your own if yours isn't on the list.</p>
+          <script id="lsa-industries-data" type="application/json" set:html={JSON.stringify(LSA_INDUSTRIES)} />
+        </div>
 
         <label>
           Email
@@ -354,7 +368,17 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
   const errorEl = document.getElementById('form-error');
   const submitBtn = document.getElementById('submit-btn') as HTMLButtonElement | null;
   const submitLabel = document.getElementById('submit-label');
-  const tradeInput = document.getElementById('trade-input') as HTMLSelectElement | null;
+  const tradeInput = document.getElementById('trade-input') as HTMLInputElement | null;
+  const industryResultsEl = document.getElementById('industry-results');
+  const industryDataEl = document.getElementById('lsa-industries-data');
+  const LSA_INDUSTRIES: string[] = (() => {
+    try {
+      const parsed = JSON.parse(industryDataEl?.textContent || '[]');
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  })();
   const emailInput = document.getElementById('email-input') as HTMLInputElement | null;
   const phoneInput = document.getElementById('phone-input') as HTMLInputElement | null;
   const cityInput = document.getElementById('city-input') as HTMLInputElement | null;
@@ -384,20 +408,66 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
     throw new Error('Report form missing');
   }
 
-  const TRADE_MATCH: Record<string, RegExp> = {
-    electrician: /electric/i,
-    plumber: /plumb/i,
-  };
-
   function selectedTrade(): string {
-    const value = tradeInput.value.trim().toLowerCase();
-    return value in TRADE_MATCH ? value : 'electrician';
+    return tradeInput.value.trim();
   }
 
   function syncTradeIcon() {
     if (!heroTradeIcon) return;
-    heroTradeIcon.src =
-      selectedTrade() === 'plumber' ? '/assets/trade-plumbing.svg' : '/assets/trade-electrical.svg';
+    heroTradeIcon.src = /plumb/i.test(selectedTrade())
+      ? '/assets/trade-plumbing.svg'
+      : '/assets/trade-electrical.svg';
+  }
+
+  let industryOpen = false;
+  let industryMatches: string[] = [];
+  let industryActiveIdx = -1;
+
+  function hideIndustryResults() {
+    if (!industryResultsEl) return;
+    industryOpen = false;
+    industryActiveIdx = -1;
+    industryResultsEl.hidden = true;
+    tradeInput.setAttribute('aria-expanded', 'false');
+  }
+
+  function renderIndustryResults(query: string) {
+    if (!industryResultsEl) return;
+    const q = query.trim().toLowerCase();
+    const starts: string[] = [];
+    const contains: string[] = [];
+    for (const item of LSA_INDUSTRIES) {
+      const lower = item.toLowerCase();
+      if (!q) {
+        starts.push(item);
+      } else if (lower.startsWith(q)) {
+        starts.push(item);
+      } else if (lower.includes(q)) {
+        contains.push(item);
+      }
+    }
+    industryMatches = [...starts, ...contains].slice(0, 8);
+    industryActiveIdx = -1;
+    if (!industryMatches.length) {
+      industryResultsEl.innerHTML =
+        `<div class="industry-empty">No exact match on the list — press Enter or keep typing to use <strong>${query.trim().replace(/</g, '&lt;')}</strong>.</div>`;
+    } else {
+      industryResultsEl.innerHTML = industryMatches
+        .map(
+          (item, i) =>
+            `<button type="button" class="res-row industry-opt" role="option" data-idx="${i}">${item.replace(/</g, '&lt;')}</button>`
+        )
+        .join('');
+    }
+    industryResultsEl.hidden = false;
+    industryOpen = true;
+    tradeInput.setAttribute('aria-expanded', 'true');
+  }
+
+  function pickIndustry(value: string) {
+    tradeInput.value = value;
+    hideIndustryResults();
+    onIndustryChanged();
   }
 
   const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -454,8 +524,12 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
   }
 
   function isTradeHit(hit: PlaceHit): boolean {
-    const match = TRADE_MATCH[selectedTrade()] || TRADE_MATCH.electrician;
-    return match.test(`${hit.name || ''} ${hit.category || ''}`);
+    const trade = selectedTrade().toLowerCase();
+    if (!trade) return true;
+    const words = trade.split(/[^a-z0-9]+/).filter((w) => w.length >= 3);
+    if (!words.length) return true;
+    const hay = `${hit.name || ''} ${hit.category || ''}`.toLowerCase();
+    return words.some((w) => hay.includes(w));
   }
 
   function hitMatches(hit: PlaceHit, q: string, city: string): boolean {
@@ -717,13 +791,59 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
     if (cityReady() && bizInput.value.trim().length >= 2 && !placeInput.value) scheduleSearch();
     else hideResults();
   });
-  tradeInput.addEventListener('change', () => {
+  function onIndustryChanged() {
     setError('');
     syncTradeIcon();
     if (placeInput.value) clearPick();
     else if (cityReady() && bizInput.value.trim().length >= 2) scheduleSearch(true);
     else hideResults();
     syncSubmit();
+  }
+
+  tradeInput.addEventListener('focus', () => {
+    renderIndustryResults(tradeInput.value);
+  });
+  tradeInput.addEventListener('input', () => {
+    renderIndustryResults(tradeInput.value);
+    onIndustryChanged();
+  });
+  tradeInput.addEventListener('keydown', (event) => {
+    if (!industryOpen) return;
+    if (event.key === 'Escape') {
+      hideIndustryResults();
+      return;
+    }
+    if (event.key === 'ArrowDown' && industryMatches.length) {
+      event.preventDefault();
+      industryActiveIdx = (industryActiveIdx + 1) % industryMatches.length;
+      industryResultsEl?.querySelectorAll('.industry-opt').forEach((el, i) => {
+        el.classList.toggle('active', i === industryActiveIdx);
+      });
+      return;
+    }
+    if (event.key === 'ArrowUp' && industryMatches.length) {
+      event.preventDefault();
+      industryActiveIdx = (industryActiveIdx - 1 + industryMatches.length) % industryMatches.length;
+      industryResultsEl?.querySelectorAll('.industry-opt').forEach((el, i) => {
+        el.classList.toggle('active', i === industryActiveIdx);
+      });
+      return;
+    }
+    if (event.key === 'Enter') {
+      if (industryActiveIdx >= 0 && industryMatches[industryActiveIdx]) {
+        event.preventDefault();
+        pickIndustry(industryMatches[industryActiveIdx]);
+      } else {
+        hideIndustryResults();
+      }
+    }
+  });
+  industryResultsEl?.addEventListener('mousedown', (event) => {
+    const btn = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>('.industry-opt');
+    if (!btn) return;
+    event.preventDefault();
+    const idx = Number(btn.dataset.idx);
+    if (Number.isInteger(idx) && industryMatches[idx]) pickIndustry(industryMatches[idx]);
   });
   emailInput.addEventListener('input', () => {
     setError('');
@@ -737,7 +857,15 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
   unlockSearch();
   syncSubmit();
   document.addEventListener('click', (event) => {
-    if (!form.contains(event.target as Node)) hideResults();
+    if (!form.contains(event.target as Node)) {
+      hideResults();
+      hideIndustryResults();
+    } else if (
+      event.target !== tradeInput &&
+      !industryResultsEl?.contains(event.target as Node)
+    ) {
+      hideIndustryResults();
+    }
   });
   document.getElementById('to-form')?.addEventListener('click', (event) => {
     event.preventDefault();
@@ -762,6 +890,11 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
       smsConsent: data.get('smsConsent') === 'on',
     };
 
+    if (payload.trade.length < 2) {
+      setError('Enter or select your industry so we check the right searches.');
+      tradeInput.focus();
+      return;
+    }
     if (!EMAIL_RE.test(payload.email)) {
       setError('Enter the email you want the report sent to.');
       return;
@@ -811,6 +944,42 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
 </script>
 
 <style>
+  .industry-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .industry-wrap {
+    position: relative;
+  }
+  .industry-hint {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.4;
+    color: #6b7280;
+  }
+  .industry-wrap :global(.industry-opt) {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 9px 12px;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    font-size: 14px;
+    color: #111827;
+    cursor: pointer;
+  }
+  .industry-wrap :global(.industry-opt:hover),
+  .industry-wrap :global(.industry-opt.active) {
+    background: #fff5ef;
+    color: #c2410c;
+  }
+  .industry-wrap :global(.industry-empty) {
+    padding: 10px 12px;
+    font-size: 13px;
+    color: #4b5563;
+  }
   .land {
     --land: 1160px;
     --pin: #ea4335;
