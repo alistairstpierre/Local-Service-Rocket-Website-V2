@@ -139,20 +139,10 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
           <input type="hidden" name="placeId" id="place-id" />
         </div>
 
-        <label>
-          Mobile number
-          <input type="tel" name="phone" id="phone-input" autocomplete="tel" required placeholder="(813) 555-0142" />
-        </label>
-
         <div class="hp" aria-hidden="true">
           <label for="report-fax">Fax</label>
           <input type="text" id="report-fax" name="fax_number" tabindex="-1" autocomplete="off" />
         </div>
-
-        <label class="consent">
-          <input type="checkbox" name="smsConsent" />
-          <span>I agree to receive marketing texts from Local Service Rocket. Msg &amp; data rates may apply. Reply STOP to opt out.</span>
-        </label>
 
         <p class="error" id="form-error" hidden></p>
 
@@ -394,7 +384,6 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
     }
   })();
   const emailInput = document.getElementById('email-input') as HTMLInputElement | null;
-  const phoneInput = document.getElementById('phone-input') as HTMLInputElement | null;
   const cityInput = document.getElementById('city-input') as HTMLInputElement | null;
   const bizInput = document.getElementById('gbp-search') as HTMLInputElement | null;
   const nameInput = document.getElementById('business-name') as HTMLInputElement | null;
@@ -409,7 +398,6 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
     !form ||
     !tradeInput ||
     !emailInput ||
-    !phoneInput ||
     !cityInput ||
     !bizInput ||
     !nameInput ||
@@ -606,8 +594,7 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
       EMAIL_RE.test(emailInput.value.trim()) &&
       cityReady() &&
       Boolean(placeInput.value) &&
-      (nameInput.value.trim().length >= 2 || bizInput.value.trim().length >= 2) &&
-      phoneInput.value.replace(/\D/g, '').length >= 10
+      (nameInput.value.trim().length >= 2 || bizInput.value.trim().length >= 2)
     );
   }
 
@@ -956,10 +943,6 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
     setError('');
     syncSubmit();
   });
-  phoneInput.addEventListener('input', () => {
-    setError('');
-    syncSubmit();
-  });
   syncTradeIcon();
   unlockSearch();
   syncSubmit();
@@ -993,9 +976,7 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
       city: String(data.get('city') || '').trim(),
       trade: selectedTrade(),
       keyword: String(data.get('keyword') || '').trim() || undefined,
-      phone: String(data.get('phone') || '').trim(),
       placeId: String(data.get('placeId') || '').trim() || undefined,
-      smsConsent: data.get('smsConsent') === 'on',
     };
 
     if (payload.trade.length < 2) {
@@ -1009,10 +990,6 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
     }
     if (!payload.placeId) {
       setError('Pick your Google Business Profile from the list so we compare the right listing.');
-      return;
-    }
-    if (payload.phone.replace(/\D/g, '').length < 10) {
-      setError('Add a mobile number with area code.');
       return;
     }
     if (payload.city.length < 2) {
