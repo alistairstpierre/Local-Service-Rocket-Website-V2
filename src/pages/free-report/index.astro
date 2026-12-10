@@ -95,6 +95,11 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
           <script id="lsa-industries-data" type="application/json" set:html={JSON.stringify(LSA_INDUSTRIES)} />
         </div>
 
+        <label>
+          Business city and state
+          <input type="text" name="city" id="city-input" autocomplete="address-level2" required maxlength="120" placeholder="Tampa, FL" />
+        </label>
+
         <div class="keyword-field" id="keyword-block" hidden>
           <label for="keyword-input">Main search keyword</label>
           <input
@@ -106,17 +111,12 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
             placeholder="e.g. car window tinting"
           />
           <div id="keyword-pills" class="kw-pills" hidden></div>
-          <p class="industry-hint" id="keyword-hint">We’ll pull the top local searches for your industry — pick one or type your own.</p>
+          <p class="industry-hint" id="keyword-hint">Monthly search volume directly from Google Keyword Planner — pick one or type your own.</p>
         </div>
 
         <label>
           Email
           <input type="email" name="email" id="email-input" autocomplete="email" required maxlength="160" placeholder="you@yourshop.com" />
-        </label>
-
-        <label>
-          Business city and state
-          <input type="text" name="city" id="city-input" autocomplete="address-level2" required maxlength="120" placeholder="Tampa, FL" />
         </label>
 
         <div class="search locked" id="search-block">
@@ -791,30 +791,44 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
     syncSubmit();
     if (cityReady() && bizInput.value.trim().length >= 2 && !placeInput.value) scheduleSearch();
     else hideResults();
+    if (tradeInput.value.trim().length >= 2) scheduleKeywordLookup();
   });
   const keywordBlock = document.getElementById('keyword-block');
   const keywordInput = document.getElementById('keyword-input') as HTMLInputElement | null;
   const keywordPillsEl = document.getElementById('keyword-pills');
   const keywordHintEl = document.getElementById('keyword-hint');
+  type KeywordOption = { keyword: string; avgMonthlySearches: number | null };
   let kwTimer = 0;
   let kwGen = 0;
   let kwTouched = false;
-  let lastKwIndustry = '';
-  const kwCache = new Map<string, { primary: string; topKeywords: string[] }>();
+  let lastKwKey = '';
+  const kwCache = new Map<string, { primary: string; options: KeywordOption[] }>();
 
-  function renderKeywordPills(keywords: string[]) {
+  function kwCacheKey(): string {
+    return `${tradeInput.value.trim().toLowerCase()}|${cityInput.value.trim().toLowerCase()}`;
+  }
+
+  function formatMonthlyVolume(vol: number | null): string {
+    if (vol == null || !Number.isFinite(vol) || vol <= 0) return '';
+    return `${vol.toLocaleString('en-US')}/mo`;
+  }
+
+  function renderKeywordPills(options: KeywordOption[]) {
     if (!keywordPillsEl) return;
-    if (!keywords.length) {
+    if (!options.length) {
       keywordPillsEl.hidden = true;
       keywordPillsEl.innerHTML = '';
       return;
     }
     const active = (keywordInput?.value || '').trim().toLowerCase();
-    keywordPillsEl.innerHTML = keywords
-      .map((kw) => {
+    keywordPillsEl.innerHTML = options
+      .map((opt) => {
+        const kw = opt.keyword;
         const isActive = kw.toLowerCase() === active;
         const safe = kw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-        return `<button type="button" class="kw-pill${isActive ? ' active' : ''}" data-kw="${safe}">${safe}</button>`;
+        const vol = formatMonthlyVolume(opt.avgMonthlySearches);
+        const volHtml = vol ? `<span class="kw-vol">${vol}</span>` : '';
+        return `<button type="button" class="kw-pill${isActive ? ' active' : ''}" data-kw="${safe}"><span>${safe}</span>${volHtml}</button>`;
       })
       .join('');
     keywordPillsEl.hidden = false;
@@ -830,37 +844,56 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
     keywordBlock.hidden = false;
     const apiUrl = form.dataset.apiUrl || '';
     if (!apiUrl) return;
-    const key = industry.toLowerCase();
-    if (key !== lastKwIndustry) {
-      lastKwIndustry = key;
+    const city = cityInput.value.trim();
+    const key = kwCacheKey();
+    if (key !== lastKwKey) {
+      lastKwKey = key;
       kwTouched = false;
     }
     const cached = kwCache.get(key);
     if (cached) {
       if (keywordInput && !kwTouched) keywordInput.value = cached.primary;
-      renderKeywordPills(cached.topKeywords);
-      if (keywordHintEl) keywordHintEl.textContent = 'Pick one of the top local searches or type your own.';
+      renderKeywordPills(cached.options);
+      if (keywordHintEl) {
+        keywordHintEl.textContent = city.length >= 2
+          ? `Monthly search volume for ${city} directly from Google Keyword Planner — pick one or type your own.`
+          : 'Monthly search volume directly from Google Keyword Planner — pick one or type your own.';
+      }
       return;
     }
     window.clearTimeout(kwTimer);
-    if (keywordHintEl) keywordHintEl.textContent = 'Finding top local search keywords…';
+    if (keywordHintEl) {
+      keywordHintEl.textContent = city.length >= 2
+        ? `Pulling local search volume for ${city} from Google Keyword Planner…`
+        : 'Pulling search volume from Google Keyword Planner…';
+    }
     renderKeywordPills([]);
     kwTimer = window.setTimeout(async () => {
       const gen = ++kwGen;
       try {
         const params = new URLSearchParams({ industry });
-        const city = cityInput.value.trim();
         if (city.length >= 2) params.set('city', city);
         const res = await fetch(`${apiUrl}/api/keywords?${params}`);
         if (gen !== kwGen) return;
         if (!res.ok) throw new Error('lookup failed');
-        const data = (await res.json()) as { primary?: string; topKeywords?: string[] };
-        const list = (data.topKeywords || []).filter(Boolean);
-        const primary = data.primary || list[0] || industry;
-        kwCache.set(key, { primary, topKeywords: list.length ? list : [primary] });
+        const data = (await res.json()) as {
+          primary?: string;
+          topKeywords?: string[];
+          options?: KeywordOption[];
+        };
+        const rawOptions = Array.isArray(data.options) && data.options.length
+          ? data.options.filter((o) => Boolean(o?.keyword))
+          : (data.topKeywords || []).filter(Boolean).map((keyword) => ({ keyword, avgMonthlySearches: null }));
+        const primary = data.primary || rawOptions[0]?.keyword || industry;
+        const options = rawOptions.length ? rawOptions : [{ keyword: primary, avgMonthlySearches: null }];
+        kwCache.set(key, { primary, options });
         if (keywordInput && !kwTouched) keywordInput.value = primary;
-        renderKeywordPills(list.length ? list : [primary]);
-        if (keywordHintEl) keywordHintEl.textContent = 'Pick one of the top local searches or type your own.';
+        renderKeywordPills(options);
+        if (keywordHintEl) {
+          keywordHintEl.textContent = city.length >= 2
+            ? `Monthly search volume for ${city} directly from Google Keyword Planner — pick one or type your own.`
+            : 'Monthly search volume directly from Google Keyword Planner — pick one or type your own.';
+        }
       } catch {
         if (gen !== kwGen) return;
         if (keywordHintEl) keywordHintEl.textContent = 'Type the main search keyword homeowners use (or leave as your industry).';
@@ -870,8 +903,8 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
 
   keywordInput?.addEventListener('input', () => {
     kwTouched = true;
-    const cached = kwCache.get(tradeInput.value.trim().toLowerCase());
-    if (cached) renderKeywordPills(cached.topKeywords);
+    const cached = kwCache.get(kwCacheKey());
+    if (cached) renderKeywordPills(cached.options);
   });
 
   keywordPillsEl?.addEventListener('click', (event) => {
@@ -880,8 +913,8 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
     if (!kw || !keywordInput) return;
     kwTouched = true;
     keywordInput.value = kw;
-    const cached = kwCache.get(tradeInput.value.trim().toLowerCase());
-    if (cached) renderKeywordPills(cached.topKeywords);
+    const cached = kwCache.get(kwCacheKey());
+    if (cached) renderKeywordPills(cached.options);
   });
 
   function onIndustryChanged(immediateKw = false) {
@@ -1043,6 +1076,9 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
   }
   .kw-pills :global(.kw-pill) {
     appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     border: 1px solid #d4d4d4;
     background: #fff;
     color: #1a1a1a;
@@ -1052,6 +1088,11 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
     cursor: pointer;
     transition: border-color 0.15s, background 0.15s, color 0.15s;
   }
+  .kw-pills :global(.kw-pill .kw-vol) {
+    font-weight: 500;
+    font-size: 11.5px;
+    color: #6b7280;
+  }
   .kw-pills :global(.kw-pill:hover) {
     border-color: var(--orange, #e8590c);
   }
@@ -1059,6 +1100,9 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
     background: var(--orange, #e8590c);
     border-color: var(--orange, #e8590c);
     color: #fff;
+  }
+  .kw-pills :global(.kw-pill.active .kw-vol) {
+    color: rgba(255, 255, 255, 0.85);
   }
   .industry-wrap {
     position: relative;
