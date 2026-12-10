@@ -45,6 +45,9 @@ const apiUrl = (
       <a class="rpt-btn" href="/free-report">Try again</a>
     </div>
     <div id="state-report"></div>
+    <p class="report-issue-link">
+      <a href="mailto:hello@localservicerocket.com?subject=Issues%20with%20my%20free%20report">Issues with the report? Email us</a>
+    </p>
   </main>
 </BaseLayout>
 
@@ -1126,5 +1129,20 @@ const apiUrl = (
     .view :global(.rpt-made-chips) { margin-top: 0; flex: none; }
     .view :global(.rpt-made-chip) { width: 30px; flex: none; height: 24px; font-size: 11px; }
     .view :global(.rpt-made-count) { width: 44px; text-align: right; margin-top: 0; font-size: 20px; }
+  }
+  .report-issue-link {
+    margin: 0 auto;
+    padding: 0 16px 36px;
+    text-align: center;
+    font-size: 12px;
+    color: #9ca3af;
+  }
+  .report-issue-link a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .report-issue-link a:hover {
+    color: #6b7280;
   }
 </style>
