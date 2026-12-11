@@ -870,6 +870,7 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
   }
 
   const KW_CLIENT_TIMEOUT_MS = 90_000;
+  class KeywordRateLimitError extends Error {}
   const kwRequests = new Map<string, Promise<{ primary: string; options: KeywordOption[] }>>();
 
   function fetchKeywords(industry: string, city: string): Promise<{ primary: string; options: KeywordOption[] }> {
@@ -883,6 +884,10 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
     const timer = window.setTimeout(() => controller.abort(), KW_CLIENT_TIMEOUT_MS);
     const request = (async () => {
       const res = await fetch(`${apiUrl}/api/keywords?${params}`, { signal: controller.signal });
+      if (res.status === 429) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new KeywordRateLimitError(body.error || 'Too many keyword lookups in a short time.');
+      }
       if (!res.ok) throw new Error(`lookup failed (${res.status})`);
       const data = (await res.json()) as {
         primary?: string;
@@ -966,7 +971,7 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
           keywordHintEl.hidden = false;
         }
         syncSubmit();
-      } catch {
+      } catch (err) {
         if (gen !== kwGen) return;
         setKeywordLoading(false);
         kwCustomMode = true;
@@ -975,7 +980,10 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
           if (!kwTouched) keywordInput.value = '';
           keywordInput.focus();
         }
-        if (keywordHintEl) {
+        if (keywordHintEl && err instanceof KeywordRateLimitError) {
+          keywordHintEl.textContent = `${err.message} Type your main keyword above to continue.`;
+          keywordHintEl.hidden = false;
+        } else if (keywordHintEl) {
           keywordHintEl.innerHTML =
             'We couldn’t run the keyword search right now — type your main keyword above to continue, or <a href="mailto:hello@localservicerocket.com?subject=Keyword%20search%20issue%20on%20free%20report">report this issue</a>.';
           keywordHintEl.hidden = false;
