@@ -62,7 +62,7 @@ export type PublicReportBusiness = {
     descriptionFit?: { keyword: boolean; services: boolean; locations: boolean; keywordMatch?: { fit: 'yes' | 'partial' | 'no'; match?: string } };
     /** Business name / primary category vs the main keyword and its variations. */
     nameFit?: { fit: 'yes' | 'partial' | 'no'; match?: string };
-    categoryFit?: { fit: 'yes' | 'no'; match?: string };
+    categoryFit?: { fit: 'yes' | 'partial' | 'no'; match?: string };
     descriptionUnknown?: boolean;
     gbpInfoLoaded?: boolean;
     hasPhone: boolean;
@@ -428,10 +428,9 @@ function nameFitOf(name: string, keyword: string, variants: string[]): { fit: Ke
   return fitOf(matchKeyword(name, keyword, { variants, weakStems }));
 }
 
-/** Categories are a whole-phrase pick: a near miss like "Window tinting service" is the wrong category. */
-function categoryFitOf(category: string, keyword: string, variants: string[]): { fit: 'yes' | 'no'; match?: string } {
-  const m = matchKeyword(category, keyword, { variants });
-  return m.fit === 'yes' ? { fit: 'yes', match: m.match } : { fit: 'no' };
+/** Primary category relevance: yes = most relevant (full), partial = relevant (half), no = not relevant. */
+function categoryFitOf(category: string, keyword: string, variants: string[]): { fit: 'yes' | 'partial' | 'no'; match?: string } {
+  return fitOf(matchKeyword(category, keyword, { variants }));
 }
 
 function escapeRegExp(value: string): string {
@@ -1568,9 +1567,8 @@ export function renderReportHtml(report: PublicReport): string {
     }),
     row('Primary category', 'The primary category you selected', orderGbp, (b) => {
       const fit = b.categoryFit?.fit ?? (b.cat.toLowerCase() === keyword.toLowerCase() ? 'yes' : 'no');
-      return fit === 'yes'
-        ? num(b.cat, 'matches search', INK, '13px')
-        : num(b.cat, 'incorrect category', N, '13px');
+      const label = fit === 'yes' ? 'most relevant' : fit === 'partial' ? 'relevant' : 'not relevant';
+      return num(b.cat, label, fit === 'yes' ? INK : fit === 'partial' ? A : N, '13px');
     }),
     row('Secondary categories', 'The additional categories you selected', orderGbp, (b) => num(b.secondary, 'added', b.secondary <= 1 ? N : INK)),
     row('Address shown', 'Street address on the pin', orderGbp, (b) => (b.address ? yes(b.addrShort) : no('hidden'))),

@@ -54,7 +54,7 @@ export type ExampleBiz = {
   descKeywordMatch?: 'yes' | 'partial' | 'no';
   /** Business name / primary category / meta description vs the keyword + variations. */
   nameFit?: { fit: 'yes' | 'partial' | 'no'; match?: string };
-  categoryFit?: { fit: 'yes' | 'no'; match?: string };
+  categoryFit?: { fit: 'yes' | 'partial' | 'no'; match?: string };
   metaDescMatch?: { fit: 'yes' | 'partial' | 'no'; match?: string };
   descServices?: boolean;
   descLocations?: boolean;
