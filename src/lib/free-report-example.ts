@@ -51,6 +51,11 @@ export type ExampleBiz = {
   descUnknown?: boolean;
   description?: string;
   descKeyword?: boolean;
+  descKeywordMatch?: 'yes' | 'partial' | 'no';
+  /** Business name / primary category / meta description vs the keyword + variations. */
+  nameFit?: { fit: 'yes' | 'partial' | 'no'; match?: string };
+  categoryFit?: { fit: 'yes' | 'partial' | 'no'; match?: string };
+  metaDescMatch?: { fit: 'yes' | 'partial' | 'no'; match?: string };
   descServices?: boolean;
   descLocations?: boolean;
   photos?: number;
@@ -71,6 +76,7 @@ export type ExampleBiz = {
     hasKeyword: boolean;
     hasCity: boolean;
     fit: 'yes' | 'partial' | 'no';
+    keywordMatch?: { fit: 'yes' | 'partial' | 'no'; match?: string };
   };
   h1Quality?: {
     count: number;
@@ -80,6 +86,7 @@ export type ExampleBiz = {
     hasKeyword: boolean;
     hasCity: boolean;
     fit: 'yes' | 'partial' | 'no';
+    keywordMatch?: { fit: 'yes' | 'partial' | 'no'; match?: string };
   };
   nap?: {
     name: 'yes' | 'partial' | 'no' | 'missing';

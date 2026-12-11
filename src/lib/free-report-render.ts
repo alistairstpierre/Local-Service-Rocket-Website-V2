@@ -33,6 +33,7 @@ import {
   type ExampleAuth,
   type ExampleBiz,
 } from './free-report-example';
+import { matchKeyword, type KeywordFit, type KeywordMatch } from './keyword-match';
 
 export type PublicReportBusiness = {
   name: string;
@@ -58,7 +59,10 @@ export type PublicReportBusiness = {
     reviewsLast6Months?: number;
     hasDescription: boolean;
     description?: string;
-    descriptionFit?: { keyword: boolean; services: boolean; locations: boolean };
+    descriptionFit?: { keyword: boolean; services: boolean; locations: boolean; keywordMatch?: { fit: 'yes' | 'partial' | 'no'; match?: string } };
+    /** Business name / primary category vs the main keyword and its variations. */
+    nameFit?: { fit: 'yes' | 'partial' | 'no'; match?: string };
+    categoryFit?: { fit: 'yes' | 'partial' | 'no'; match?: string };
     descriptionUnknown?: boolean;
     gbpInfoLoaded?: boolean;
     hasPhone: boolean;
@@ -141,6 +145,7 @@ export type PublicReportBusiness = {
       hasKeyword: boolean;
       hasCity: boolean;
       fit: 'yes' | 'partial' | 'no';
+      keywordMatch?: { fit: 'yes' | 'partial' | 'no'; match?: string };
     };
     /** H1 quality: one H1, keyword, city. */
     h1Quality?: {
@@ -151,7 +156,9 @@ export type PublicReportBusiness = {
       hasKeyword: boolean;
       hasCity: boolean;
       fit: 'yes' | 'partial' | 'no';
+      keywordMatch?: { fit: 'yes' | 'partial' | 'no'; match?: string };
     };
+    metaDescriptionMatch?: { fit: 'yes' | 'partial' | 'no'; match?: string };
     /** GBP ↔ website NAP / hours consistency. */
     nap?: {
       name: 'yes' | 'partial' | 'no' | 'missing';
@@ -274,6 +281,8 @@ export type PublicReport = {
   mapHalfMiles?: number;
   /** The three Map Pack searches shown as phones. */
   packSearches?: PublicPackSearch[];
+  /** Main keyword, other top searches, and close variants — all count as a keyword match. */
+  keywordVariants?: string[];
   /** Edge length of packGrid (5 = 0 / 1 / 3 mile rings). Old reports only. */
   gridSize?: number;
   /** Miles for each Chebyshev ring, index 0 = the shop pin. Old reports only. */
@@ -407,6 +416,17 @@ function nameKeywordWeakLabel(name: string, keyword: string): string {
   return weakNameStemLabel(keyword);
 }
 
+function fitOf(m: KeywordMatch): { fit: KeywordFit; match?: string } {
+  return m.match ? { fit: m.fit, match: m.match } : { fit: m.fit };
+}
+
+/** Business names keep "electrical" / "plumbing" as partial, not full. */
+function nameFitOf(name: string, keyword: string, variants: string[]): { fit: KeywordFit; match?: string } {
+  const k = keyword.toLowerCase().trim();
+  const weakStems = k === 'electrician' ? ['electric'] : k === 'plumber' ? ['plumb'] : [];
+  return fitOf(matchKeyword(name, keyword, { variants, weakStems, compoundWords: true }));
+}
+
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -530,7 +550,8 @@ function overlayBiz(
   live: PublicReportBusiness,
   keyword: string,
   city: string,
-  ready?: ReportReady
+  ready?: ReportReady,
+  match?: { marketQuery: string; variants: string[] }
 ): ExampleBiz {
   const siteOn = !ready || ready.website;
   const adsOn = !ready || ready.ads;
@@ -571,6 +592,12 @@ function overlayBiz(
       (!live.gbp.hasDescription && live.gbp.gbpInfoLoaded !== true && !live.gbp.description),
     description: live.gbp.description,
     descKeyword: fit?.keyword,
+    descKeywordMatch: live.gbp.descriptionFit?.keywordMatch?.fit,
+    nameFit: live.gbp.nameFit ?? (match ? nameFitOf(live.name, match.marketQuery, match.variants) : undefined),
+    categoryFit:
+      live.gbp.categoryFit ??
+      (match && live.gbp.category ? fitOf(matchKeyword(live.gbp.category, match.marketQuery, { variants: match.variants })) : undefined),
+    metaDescMatch: live.website?.metaDescriptionMatch,
     descServices: fit?.services,
     descLocations: fit?.locations,
     photos: live.gbp.photoCount ?? (heroOn && !ready ? example.photos : 0),
@@ -754,6 +781,10 @@ function mergeReport(report: PublicReport): {
     : EXAMPLE_META.generated;
   const ready = report.ready;
   const streaming = Boolean(ready);
+  // Older reports have no variant list; they keep the legacy name/category checks.
+  const liveMatch = report.keywordVariants?.length
+    ? { marketQuery, variants: report.keywordVariants }
+    : undefined;
 
   const liveRivals = report.businesses
     .filter((b) => !b.isSubject)
@@ -765,7 +796,7 @@ function mergeReport(report: PublicReport): {
   const packPending = Boolean(ready && !ready.pack);
   const rivals = liveRivals.length
     ? liveRivals.slice(0, 3).map((live, i) =>
-        overlayBiz(exampleRivals[i] ?? exampleRivals[0]!, live, keyword, city, ready)
+        overlayBiz(exampleRivals[i] ?? exampleRivals[0]!, live, keyword, city, ready, liveMatch)
       )
     : packPending
       ? [ghostBiz('Looking up #1', 1), ghostBiz('Looking up #2', 2), ghostBiz('Looking up #3', 3)]
@@ -774,7 +805,7 @@ function mergeReport(report: PublicReport): {
         : exampleRivals;
 
   const you = liveYou
-    ? overlayBiz(exampleYou, liveYou, keyword, city, ready)
+    ? overlayBiz(exampleYou, liveYou, keyword, city, ready, liveMatch)
     : streaming
       ? ghostBiz(report.subjectName || 'Your shop', null, true)
       : exampleYou;
@@ -1062,6 +1093,7 @@ function titleQualityCell(b: ExampleBiz): ReturnType<typeof yes> {
   if (!q.hasCity) return no('missing city');
   if (!q.lengthOk) return part(`${q.length} chars`);
   if (q.hasKeyword) return part('keyword only');
+  if (q.keywordMatch?.fit === 'partial') return part('partial keyword');
   return no('weak');
 }
 
@@ -1069,7 +1101,10 @@ function h1QualityCell(b: ExampleBiz): ReturnType<typeof yes> {
   const q = b.h1Quality;
   if (!q) return b.h1Kw ? yes('keyword') : no('missing');
   if (q.fit === 'yes') return yes('1 H1 · keyword · city');
-  if (!q.hasKeyword) return no('no keyword');
+  if (!q.hasKeyword) {
+    if (q.keywordMatch?.fit === 'partial') return part(`partial keyword “${(q.keywordMatch.match || '').toLowerCase()}”`);
+    return no('no keyword');
+  }
   if (!q.singleH1) return part(`${q.count} H1s`);
   if (!q.hasCity) return part('missing city');
   return part('partial');
@@ -1121,7 +1156,11 @@ function clipAnswer(text: string, max = AI_ANSWER_CHARS): string {
   return `${cut.trim()}…`;
 }
 
-function splitTitle(title: string, keyword: string): { before: string; match: string; after: string } {
+function splitTitle(title: string, keyword: string, matched?: string): { before: string; match: string; after: string } {
+  if (matched) {
+    const at = title.toLowerCase().indexOf(matched.toLowerCase());
+    if (at >= 0) return { before: title.slice(0, at), match: title.slice(at, at + matched.length), after: title.slice(at + matched.length) };
+  }
   // Longest first so “Plumbing” wins over the truncated “plumb” stem.
   const roots = [...keywordRoots(keyword)].sort((a, b) => b.length - a.length);
   const re = new RegExp(roots.map((r) => r.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'i');
@@ -1133,9 +1172,10 @@ function splitTitle(title: string, keyword: string): { before: string; match: st
 function highlightKeywordHtml(
   text: string,
   keyword: string,
-  fit: 'yes' | 'partial' | 'no'
+  fit: 'yes' | 'partial' | 'no',
+  matched?: string
 ): string {
-  const s = splitTitle(text, keyword);
+  const s = splitTitle(text, keyword, matched);
   if (!s.match) return esc(text);
   const bg = fit === 'yes' ? '#e4f4ea' : fit === 'partial' ? '#fff3dc' : 'transparent';
   const line = fit === 'yes' ? Y : fit === 'partial' ? A : 'transparent';
@@ -1508,14 +1548,21 @@ export function renderReportHtml(report: PublicReport): string {
   const gbpInfoAvailable = orderGbp.some((b) => !b.descUnknown);
   const gbpRows = [
     row('Keyword in business name', `More relevant for people searching “${marketQuery}”`, orderGbp, (b) => {
+      if (b.nameFit) {
+        if (b.nameFit.fit === 'yes') return yes(`“${(b.nameFit.match || marketQuery).toLowerCase()}”`);
+        if (b.nameFit.fit === 'partial') return part(`says “${(b.nameFit.match || '').toLowerCase()}”`);
+        return no('not in name');
+      }
       const fit = nameKeywordFit(b.name, keyword);
       if (fit === 'yes') return yes(`“${marketQuery}”`);
       if (fit === 'weak') return part(`says “${nameKeywordWeakLabel(b.name, keyword)}”`);
       return no('not in name');
     }),
-    row('Primary category', 'The primary category you selected', orderGbp, (b) =>
-      num(b.cat, b.cat.toLowerCase() === keyword.toLowerCase() ? 'matches search' : 'mismatch', b.cat.toLowerCase() === keyword.toLowerCase() ? INK : N, '13px')
-    ),
+    row('Primary category', 'The primary category you selected', orderGbp, (b) => {
+      const fit = b.categoryFit?.fit ?? (b.cat.toLowerCase() === keyword.toLowerCase() ? 'yes' : 'no');
+      const label = fit === 'yes' ? 'matches search' : fit === 'partial' ? 'partial match' : 'mismatch';
+      return num(b.cat, label, fit === 'yes' ? INK : fit === 'partial' ? A : N, '13px');
+    }),
     row('Secondary categories', 'The additional categories you selected', orderGbp, (b) => num(b.secondary, 'added', b.secondary <= 1 ? N : INK)),
     row('Address shown', 'Street address on the pin', orderGbp, (b) => (b.address ? yes(b.addrShort) : no('hidden'))),
     ...(gbpInfoAvailable
@@ -1526,7 +1573,7 @@ export function renderReportHtml(report: PublicReport): string {
             const graded = b.descKeyword != null || b.descServices != null || b.descLocations != null;
             if (!graded) return yes('written');
             const bits = [
-              b.descKeyword ? 'keyword' : '',
+              b.descKeyword ? 'keyword' : b.descKeywordMatch === 'partial' ? 'partial keyword' : '',
               b.descServices ? 'services' : '',
               b.descLocations ? 'locations' : '',
             ].filter(Boolean);
@@ -1583,7 +1630,7 @@ export function renderReportHtml(report: PublicReport): string {
 
   const orderSite = rankSite.map((r) => r.biz);
   const serp = orderSite.map((b) => {
-    const s = splitTitle(b.title, keyword);
+    const s = splitTitle(b.title, keyword, b.titleQuality?.keywordMatch?.match);
     const tq = b.titleQuality;
     const st = tq
       ? tq.fit === 'yes'
@@ -1594,7 +1641,9 @@ export function renderReportHtml(report: PublicReport): string {
             titleStatus: !tq.hasCity
               ? 'Missing city on GBP-linked page'
               : !tq.hasKeyword
-                ? 'No service keyword'
+                ? tq.keywordMatch?.fit === 'partial'
+                  ? `Partial keyword “${(tq.keywordMatch.match || '').toLowerCase()}”`
+                  : 'No service keyword'
                 : !tq.lengthOk
                   ? `Keyword + city · ${tq.length} chars (aim 50–90)`
                   : 'Partial title',
@@ -1604,7 +1653,7 @@ export function renderReportHtml(report: PublicReport): string {
         : b.titleKw === 'partial'
           ? { titlePill: A, titleMark: '~', titleStatus: `“${s.match.toLowerCase()}” — close, not exact` }
           : { titlePill: N, titleMark: '✗', titleStatus: 'No service keyword' };
-    const descKw = b.metaDesc ? titleKwOf(b.metaDesc, keyword) : 'no';
+    const descKw = b.metaDesc ? (b.metaDescMatch?.fit ?? titleKwOf(b.metaDesc, keyword)) : 'no';
     const descRaw =
       b.metaDesc ||
       (b.searchAtlas
@@ -1620,9 +1669,9 @@ export function renderReportHtml(report: PublicReport): string {
       after: s.after,
       hlBg: s.match ? (b.titleKw === 'yes' ? '#e4f4ea' : '#fff3dc') : 'transparent',
       hlLine: s.match ? (b.titleKw === 'yes' ? Y : A) : 'transparent',
-      titleHtml: highlightKeywordHtml(b.title, keyword, b.titleKw),
+      titleHtml: highlightKeywordHtml(b.title, keyword, b.titleKw, b.titleQuality?.keywordMatch?.match),
       descHtml: b.metaDesc
-        ? highlightKeywordHtml(descRaw, keyword, descKw)
+        ? highlightKeywordHtml(descRaw, keyword, descKw, b.metaDescMatch?.match)
         : esc(descRaw),
       descStyle: b.metaDesc ? 'normal' : 'italic',
       descPill: b.metaDesc ? (descKw === 'yes' ? Y : A) : b.searchAtlas ? A : N,
