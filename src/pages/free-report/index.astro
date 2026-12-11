@@ -130,7 +130,7 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
           <p class="search-hint" id="keyword-waiting">Add your industry and business location above to pull your top search keywords.</p>
           <div id="keyword-loading" class="kw-loading" hidden>
             <span class="kw-spinner" aria-hidden="true"></span>
-            <span>Checking Google Keyword Planner… this can take up to a minute.</span>
+            <span>Checking Google Keyword Planner… this usually takes a few seconds.</span>
           </div>
           <div id="keyword-pills" class="kw-pills" hidden></div>
           <input
@@ -869,7 +869,7 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
     if (keywordInput) keywordInput.hidden = !kwCustomMode;
   }
 
-  const KW_CLIENT_TIMEOUT_MS = 170_000;
+  const KW_CLIENT_TIMEOUT_MS = 90_000;
   const kwRequests = new Map<string, Promise<{ primary: string; options: KeywordOption[] }>>();
 
   function fetchKeywords(industry: string, city: string): Promise<{ primary: string; options: KeywordOption[] }> {
