@@ -2341,6 +2341,7 @@ export function renderReportHtml(report: PublicReport): string {
       <div class="rpt-web-head">
         <div class="rpt-web-head-title">CAN A VISITOR ACTUALLY CALL YOU?</div>
       </div>
+      <p class="rpt-lede" style="margin-top:6px">User experience isn’t just for conversions — Google evaluates helpfulness, trust, and ease of use as part of E-E-A-T.</p>
       ${boardHtml('USABILITY', headsWeb, uxRows)}
 
       <h3 class="rpt-after">The backlinks that matter.</h3>
