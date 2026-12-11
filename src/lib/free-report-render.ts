@@ -113,6 +113,7 @@ export type PublicReportBusiness = {
       cityLabel?: string;
     };
     ssl?: boolean;
+    hasLlmsTxt?: boolean;
     phoneFound: boolean;
     schemaTypes: string[];
     sitemapPages: number;
@@ -638,6 +639,7 @@ function overlayBiz(
     kwService: live.website?.keywordMentions?.service ?? (siteOn ? example.kwService : 0),
     kwCity: live.website?.keywordMentions?.city ?? (siteOn ? example.kwCity : 0),
     ssl: live.website ? (live.website.ssl ?? live.website.rootUrl.startsWith('https')) : siteOn ? example.ssl : true,
+    hasLlmsTxt: live.website ? Boolean(live.website.hasLlmsTxt) : siteOn ? Boolean(example.hasLlmsTxt) : false,
     schema: (live.website?.schemaTypes.length ?? 0) > 0,
     schemaTypes: live.website?.schemaTypes ?? [],
     sitemap: live.website?.sitemapPages ?? (siteOn ? example.sitemap : 0),
@@ -1749,6 +1751,9 @@ export function renderReportHtml(report: PublicReport): string {
       if (c || og) return part(c ? 'canonical only' : 'og:image only');
       return no('missing');
     }),
+    row('llms.txt', 'Plain-text site guide for AI assistants', orderWeb, (b) =>
+      b.hasLlmsTxt ? yes('found') : no('missing')
+    ),
     row('Commerce schema hints', 'priceRange / paymentAccepted / currenciesAccepted', orderWeb, (b) =>
       b.nap?.hasCommerceHints ? yes('listed') : no('missing')
     ),

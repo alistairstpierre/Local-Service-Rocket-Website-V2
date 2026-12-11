@@ -130,6 +130,7 @@ export type ExampleBiz = {
   lcp: number;
   rd: number;
   ssl: boolean;
+  hasLlmsTxt?: boolean;
   privacy: boolean;
   terms: boolean;
   lsa: number | null;
