@@ -62,7 +62,7 @@ export type PublicReportBusiness = {
     descriptionFit?: { keyword: boolean; services: boolean; locations: boolean; keywordMatch?: { fit: 'yes' | 'partial' | 'no'; match?: string } };
     /** Business name / primary category vs the main keyword and its variations. */
     nameFit?: { fit: 'yes' | 'partial' | 'no'; match?: string };
-    categoryFit?: { fit: 'yes' | 'partial' | 'no'; match?: string };
+    categoryFit?: { fit: 'yes' | 'no'; match?: string };
     descriptionUnknown?: boolean;
     gbpInfoLoaded?: boolean;
     hasPhone: boolean;
@@ -424,7 +424,13 @@ function fitOf(m: KeywordMatch): { fit: KeywordFit; match?: string } {
 function nameFitOf(name: string, keyword: string, variants: string[]): { fit: KeywordFit; match?: string } {
   const k = keyword.toLowerCase().trim();
   const weakStems = k === 'electrician' ? ['electric'] : k === 'plumber' ? ['plumb'] : [];
-  return fitOf(matchKeyword(name, keyword, { variants, weakStems, compoundWords: true }));
+  return fitOf(matchKeyword(name, keyword, { variants, weakStems }));
+}
+
+/** Categories are a whole-phrase pick: a near miss like "Window tinting service" is the wrong category. */
+function categoryFitOf(category: string, keyword: string, variants: string[]): { fit: 'yes' | 'no'; match?: string } {
+  const m = matchKeyword(category, keyword, { variants });
+  return m.fit === 'yes' ? { fit: 'yes', match: m.match } : { fit: 'no' };
 }
 
 function escapeRegExp(value: string): string {
@@ -596,7 +602,7 @@ function overlayBiz(
     nameFit: live.gbp.nameFit ?? (match ? nameFitOf(live.name, match.marketQuery, match.variants) : undefined),
     categoryFit:
       live.gbp.categoryFit ??
-      (match && live.gbp.category ? fitOf(matchKeyword(live.gbp.category, match.marketQuery, { variants: match.variants })) : undefined),
+      (match && live.gbp.category ? categoryFitOf(live.gbp.category, match.marketQuery, match.variants) : undefined),
     metaDescMatch: live.website?.metaDescriptionMatch,
     descServices: fit?.services,
     descLocations: fit?.locations,
@@ -1560,8 +1566,9 @@ export function renderReportHtml(report: PublicReport): string {
     }),
     row('Primary category', 'The primary category you selected', orderGbp, (b) => {
       const fit = b.categoryFit?.fit ?? (b.cat.toLowerCase() === keyword.toLowerCase() ? 'yes' : 'no');
-      const label = fit === 'yes' ? 'matches search' : fit === 'partial' ? 'partial match' : 'mismatch';
-      return num(b.cat, label, fit === 'yes' ? INK : fit === 'partial' ? A : N, '13px');
+      return fit === 'yes'
+        ? num(b.cat, 'matches search', INK, '13px')
+        : num(b.cat, 'incorrect category', N, '13px');
     }),
     row('Secondary categories', 'The additional categories you selected', orderGbp, (b) => num(b.secondary, 'added', b.secondary <= 1 ? N : INK)),
     row('Address shown', 'Street address on the pin', orderGbp, (b) => (b.address ? yes(b.addrShort) : no('hidden'))),

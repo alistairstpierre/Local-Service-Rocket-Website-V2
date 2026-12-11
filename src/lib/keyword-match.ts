@@ -26,8 +26,6 @@ export interface KeywordMatchOptions {
   fullAliases?: readonly string[];
   /** Word prefixes that only count as partial (e.g. "plumb", "electric"). */
   weakStems?: readonly string[];
-  /** Business names run words together ("Qtinting", "TintWorx"): let a core word sit inside a longer word. */
-  compoundWords?: boolean;
 }
 
 /** Market segments a searcher names; a text naming a different one is not a match. */
@@ -180,9 +178,8 @@ export function matchKeyword(text: string | undefined, keyword: string, opts: Ke
     const idx: number[] = [];
     let all = true;
     for (const c of core) {
-      const at = tokens.findIndex(
-        (t) => t.stem === c.stem || (opts.compoundWords === true && c.stem.length >= 4 && t.word.includes(c.stem))
-      );
+      // Whole words only: "Qtinting" does not contain the word "tint".
+      const at = tokens.findIndex((t) => t.stem === c.stem);
       if (at < 0) {
         all = false;
         break;
