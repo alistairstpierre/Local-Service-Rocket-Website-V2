@@ -1570,7 +1570,7 @@ export function renderReportHtml(report: PublicReport): string {
       const label = fit === 'yes' ? 'most relevant' : fit === 'partial' ? 'relevant' : 'not relevant';
       return num(b.cat, label, fit === 'yes' ? INK : fit === 'partial' ? A : N, '13px');
     }),
-    row('Secondary categories', 'The additional categories you selected', orderGbp, (b) => num(b.secondary, 'added', b.secondary <= 1 ? N : INK)),
+    row('Secondary categories', 'Up to ~7 relevant categories (only services you actually offer)', orderGbp, (b) => num(b.secondary, 'added', b.secondary <= 1 ? N : INK)),
     row('Address shown', 'Street address on the pin', orderGbp, (b) => (b.address ? yes(b.addrShort) : no('hidden'))),
     ...(gbpInfoAvailable
       ? [
@@ -2488,7 +2488,7 @@ export function renderReportHtml(report: PublicReport): string {
         ${gaps
           .map(
             (g) => `<article class="rpt-gap">
-              <div class="rpt-gap-top"><div class="rpt-gap-n">${g.n}</div><div><div class="rpt-gap-head">${esc(g.head)}</div><div class="rpt-gap-sub">${esc(g.sub)}</div></div></div>
+              <div class="rpt-gap-top"><div class="rpt-gap-n">${g.n}</div><div><div class="rpt-gap-head">${esc(g.head)}</div><div class="rpt-gap-sub">${esc(g.sub).replace(/https:\/\/www\.gmbeverywhere\.com\/?/g, (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline">${u}</a>`)}</div></div></div>
               <div class="rpt-gap-foot"><div><span>→</span>${esc(g.win)}</div><em>${esc(g.phase)}</em></div>
             </article>`
           )
