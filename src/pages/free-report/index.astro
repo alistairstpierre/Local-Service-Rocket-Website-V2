@@ -601,8 +601,17 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
       EMAIL_RE.test(emailInput.value.trim()) &&
       cityReady() &&
       Boolean(placeInput.value) &&
-      (nameInput.value.trim().length >= 2 || bizInput.value.trim().length >= 2)
+      (nameInput.value.trim().length >= 2 || bizInput.value.trim().length >= 2) &&
+      keywordReady()
     );
+  }
+
+  /** A keyword is ready once the lookup returned (pill selected) or the visitor typed their own. */
+  function keywordReady(): boolean {
+    const value = (document.getElementById('keyword-input') as HTMLInputElement | null)?.value.trim() || '';
+    if (value.length < 2) return false;
+    if (kwCustomMode) return true;
+    return kwCache.has(kwCacheKey());
   }
 
   function syncSubmit() {
@@ -860,7 +869,7 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
     if (keywordInput) keywordInput.hidden = !kwCustomMode;
   }
 
-  const KW_CLIENT_TIMEOUT_MS = 110_000;
+  const KW_CLIENT_TIMEOUT_MS = 170_000;
   const kwRequests = new Map<string, Promise<{ primary: string; options: KeywordOption[] }>>();
 
   function fetchKeywords(industry: string, city: string): Promise<{ primary: string; options: KeywordOption[] }> {
@@ -938,10 +947,12 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
         keywordHintEl.textContent = KW_HINT_READY;
         keywordHintEl.hidden = false;
       }
+      syncSubmit();
       return;
     }
     window.clearTimeout(kwTimer);
     setKeywordLoading(true);
+    syncSubmit();
     kwTimer = window.setTimeout(async () => {
       const gen = ++kwGen;
       try {
@@ -954,25 +965,29 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
           keywordHintEl.textContent = KW_HINT_READY;
           keywordHintEl.hidden = false;
         }
+        syncSubmit();
       } catch {
         if (gen !== kwGen) return;
         setKeywordLoading(false);
         kwCustomMode = true;
         if (keywordInput) {
           keywordInput.hidden = false;
-          if (!kwTouched) keywordInput.value = industry;
+          if (!kwTouched) keywordInput.value = '';
+          keywordInput.focus();
         }
         if (keywordHintEl) {
           keywordHintEl.innerHTML =
-            'We couldn’t run the keyword search right now — type your main keyword above, or <a href="mailto:hello@localservicerocket.com?subject=Keyword%20search%20issue%20on%20free%20report">report this issue</a>.';
+            'We couldn’t run the keyword search right now — type your main keyword above to continue, or <a href="mailto:hello@localservicerocket.com?subject=Keyword%20search%20issue%20on%20free%20report">report this issue</a>.';
           keywordHintEl.hidden = false;
         }
+        syncSubmit();
       }
     }, immediate ? 0 : 600);
   }
 
   keywordInput?.addEventListener('input', () => {
     kwTouched = true;
+    syncSubmit();
   });
 
   keywordPillsEl?.addEventListener('click', (event) => {
@@ -984,8 +999,9 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
       kwTouched = true;
       keywordInput.hidden = false;
       if (cached) renderKeywordPills(cached.options);
+      keywordInput.value = '';
       keywordInput.focus();
-      keywordInput.select();
+      syncSubmit();
       return;
     }
     const kw = btn.dataset.kw;
@@ -995,6 +1011,7 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
     keywordInput.value = kw;
     keywordInput.hidden = true;
     if (cached) renderKeywordPills(cached.options);
+    syncSubmit();
   });
 
   function onIndustryChanged(immediateKw = false) {
@@ -1098,6 +1115,10 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
     if (payload.trade.length < 2) {
       setError('Enter or select your industry so we check the right searches.');
       tradeInput.focus();
+      return;
+    }
+    if (!keywordReady()) {
+      setError('Wait for your keyword options to load, or type your own main keyword.');
       return;
     }
     if (!EMAIL_RE.test(payload.email)) {
