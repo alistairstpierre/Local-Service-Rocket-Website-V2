@@ -800,15 +800,23 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
   bizInput.addEventListener('focus', () => {
     if (cityReady() && bizInput.value.trim().length >= 2 && !placeInput.value) scheduleSearch(true);
   });
+  let cityConfirmed = false;
   cityInput.addEventListener('input', () => {
+    cityConfirmed = false;
     setError('');
     if (placeInput.value) clearPick();
     unlockSearch();
     syncSubmit();
     if (cityReady() && bizInput.value.trim().length >= 2 && !placeInput.value) scheduleSearch();
     else hideResults();
-    if (tradeInput.value.trim().length >= 2) scheduleKeywordLookup();
+    if (cityInput.value.trim().length < 2) scheduleKeywordLookup();
   });
+  function confirmCity() {
+    cityConfirmed = cityInput.value.trim().length >= 2;
+    scheduleKeywordLookup(true);
+  }
+  cityInput.addEventListener('blur', confirmCity);
+  cityInput.addEventListener('change', confirmCity);
   const keywordBlock = document.getElementById('keyword-block');
   const keywordWaitingEl = document.getElementById('keyword-waiting');
   const keywordLoadingEl = document.getElementById('keyword-loading');
@@ -926,17 +934,11 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
     return request;
   }
 
-  function prewarmKeywords() {
-    const industry = tradeInput.value.trim();
-    if (industry.length < 2 || !form.dataset.apiUrl) return;
-    fetchKeywords(industry, cityInput.value.trim()).catch(() => {});
-  }
-
   function scheduleKeywordLookup(immediate = false) {
     const industry = tradeInput.value.trim();
     const city = cityInput.value.trim();
     if (!keywordBlock) return;
-    if (industry.length < 2 || city.length < 2) {
+    if (industry.length < 2 || city.length < 2 || !cityConfirmed) {
       window.clearTimeout(kwTimer);
       keywordBlock.classList.add('locked');
       if (keywordWaitingEl) keywordWaitingEl.hidden = false;
@@ -1055,12 +1057,9 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
     if (placeInput.value) clearPick();
     else if (cityReady() && bizInput.value.trim().length >= 2) scheduleSearch(true);
     else hideResults();
-    if (immediateKw) prewarmKeywords();
     scheduleKeywordLookup(immediateKw);
     syncSubmit();
   }
-
-  tradeInput.addEventListener('change', prewarmKeywords);
 
   tradeInput.addEventListener('focus', () => {
     renderIndustryResults(tradeInput.value);
