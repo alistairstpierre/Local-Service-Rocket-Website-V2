@@ -870,7 +870,13 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
   }
 
   const KW_CLIENT_TIMEOUT_MS = 90_000;
-  class KeywordRateLimitError extends Error {}
+  class KeywordLookupError extends Error {
+    readonly isRateLimit: boolean;
+    constructor(message: string, isRateLimit = false) {
+      super(message);
+      this.isRateLimit = isRateLimit;
+    }
+  }
   const kwRequests = new Map<string, Promise<{ primary: string; options: KeywordOption[] }>>();
 
   function fetchKeywords(industry: string, city: string): Promise<{ primary: string; options: KeywordOption[] }> {
@@ -883,12 +889,23 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), KW_CLIENT_TIMEOUT_MS);
     const request = (async () => {
-      const res = await fetch(`${apiUrl}/api/keywords?${params}`, { signal: controller.signal });
-      if (res.status === 429) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new KeywordRateLimitError(body.error || 'Too many keyword lookups in a short time.');
+      let res: Response;
+      try {
+        res = await fetch(`${apiUrl}/api/keywords?${params}`, { signal: controller.signal });
+      } catch (err) {
+        if ((err as Error)?.name === 'AbortError') {
+          throw new KeywordLookupError('The keyword lookup timed out.');
+        }
+        throw new KeywordLookupError('Could not reach the keyword lookup service.');
       }
-      if (!res.ok) throw new Error(`lookup failed (${res.status})`);
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        const fallbackMsg =
+          res.status === 429
+            ? 'Too many keyword lookups in a short time.'
+            : `Keyword lookup failed (HTTP ${res.status}).`;
+        throw new KeywordLookupError(body.error || fallbackMsg, res.status === 429);
+      }
       const data = (await res.json()) as {
         primary?: string;
         topKeywords?: string[];
@@ -980,12 +997,22 @@ const proofLogos: { href?: string; name: string; alt: string; h: number; radius?
           if (!kwTouched) keywordInput.value = '';
           keywordInput.focus();
         }
-        if (keywordHintEl && err instanceof KeywordRateLimitError) {
-          keywordHintEl.textContent = `${err.message} Type your main keyword above to continue.`;
-          keywordHintEl.hidden = false;
-        } else if (keywordHintEl) {
-          keywordHintEl.innerHTML =
-            'We couldn’t run the keyword search right now — type your main keyword above to continue, or <a href="mailto:hello@localservicerocket.com?subject=Keyword%20search%20issue%20on%20free%20report">report this issue</a>.';
+        if (keywordHintEl) {
+          const reason =
+            err instanceof KeywordLookupError
+              ? err.message
+              : 'We couldn’t run the keyword search right now.';
+          const isRateLimit = err instanceof KeywordLookupError && err.isRateLimit;
+          const safeReason = reason.replace(/[&<>"']/g, (ch) =>
+            ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+          );
+          const gkpLink =
+            '<a href="https://ads.google.com/home/tools/keyword-planner/" target="_blank" rel="noopener noreferrer">Google Keyword Planner</a>';
+          const reportLink =
+            '<a href="mailto:hello@localservicerocket.com?subject=Keyword%20search%20issue%20on%20free%20report">report this issue</a>';
+          keywordHintEl.innerHTML = isRateLimit
+            ? `${safeReason} Enter your main keyword above to continue (you can look up search volumes yourself in ${gkpLink}).`
+            : `${safeReason} Enter your main keyword above to continue (you can check volumes yourself in ${gkpLink}), or ${reportLink}.`;
           keywordHintEl.hidden = false;
         }
         syncSubmit();
