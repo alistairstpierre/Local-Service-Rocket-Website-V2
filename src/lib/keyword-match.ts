@@ -3,8 +3,9 @@
 // and the keyword picker's segment filter. A text is a full match when it contains any
 // keyword variation (the main keyword, the 3 Keyword Planner search terms, and Google's
 // close-variant aliases) as a phrase; partial when it holds every core word of one
-// variation (filler like "service" and qualifiers like "car" ignored, loose word
-// endings); and no match when it names a different segment (home vs car).
+// variation with as many core words as the keyword (filler like "service" and qualifiers
+// like "car" ignored, loose word endings, so a lone "tint" is not partial for "car window
+// tinting"); and no match when it names a different segment (home vs car).
 // Mirror of LSRMarketingAnalysisTool/src/lib/keyword-match.ts — keep the two in step.
 // free-report-render.ts uses it to grade reports saved before the API stored these
 // verdicts, and to highlight the matched words in titles and descriptions.
@@ -171,10 +172,14 @@ export function matchKeyword(text: string | undefined, keyword: string, opts: Ke
 
   if (hasSegmentConflict(raw, main)) return { fit: 'no' };
 
+  // A two-word keyword needs two matching core words, so a lone "tint" (from "car tint") is
+  // not a partial for "car window tinting". A one-word keyword ("house cleaning") still
+  // matches on its one core word.
+  const need = Math.min(2, coreTokens(main).length);
   let best: { from: number; to: number; size: number; variant: string } | undefined;
   for (const variant of variations) {
     const core = coreTokens(variant);
-    if (!core.length) continue;
+    if (!core.length || core.length < need) continue;
     const idx: number[] = [];
     let all = true;
     for (const c of core) {
