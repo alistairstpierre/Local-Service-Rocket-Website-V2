@@ -151,8 +151,9 @@
       "dek": "Tree service marketing on Google — same spine as Rewired. GBP, LSA, Search, booked jobs.",
       "date": "December 15, 2026",
       "publishAfter": "2026-12-15",
-      "status": "ready",
-      "seo": "tree service marketing"
+      "status": "published",
+      "seo": "tree service marketing",
+      "publishedOn": "2026-12-15"
     },
     {
       "slug": "landscaping-google-marketing",

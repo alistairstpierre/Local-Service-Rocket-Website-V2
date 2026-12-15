@@ -4,6 +4,12 @@
    sync with the live Astro file under src/pages/blog/. */
 export const blogPosts = [
   {
+    href: '/blog/tree-service-google-marketing',
+    title: "Tree service marketing that books jobs: GBP, LSA, then Search",
+    dek: "Tree service marketing on Google — same spine as Rewired. GBP, LSA, Search, booked jobs.",
+    date: "December 15, 2026",
+  },
+  {
     href: '/blog/restoration-google-marketing',
     title: "Water damage marketing that books jobs: GBP, LSA, then Search",
     dek: "Water damage marketing on Google — same spine as Dry Duck. GBP, LSA, Search, booked jobs.",
