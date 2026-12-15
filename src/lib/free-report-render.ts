@@ -145,6 +145,8 @@ export type PublicReportBusiness = {
       lengthOk: boolean;
       hasKeyword: boolean;
       hasCity: boolean;
+      cityUnknown?: boolean;
+      cityLabel?: string;
       fit: 'yes' | 'partial' | 'no';
       keywordMatch?: { fit: 'yes' | 'partial' | 'no'; match?: string };
     };
@@ -156,6 +158,8 @@ export type PublicReportBusiness = {
       lengthOk?: boolean;
       hasKeyword: boolean;
       hasCity: boolean;
+      cityUnknown?: boolean;
+      cityLabel?: string;
       fit: 'yes' | 'partial' | 'no';
       keywordMatch?: { fit: 'yes' | 'partial' | 'no'; match?: string };
     };
@@ -1055,6 +1059,9 @@ function enrichGapCard(gap: string): { head: string; sub: string } {
   if (/street address is on google but missing from the website/i.test(g)) {
     return { head: 'Street address is missing from the website.', sub: g };
   }
+  if (/couldn.?t find a city on the google listing or website to check the page title/i.test(g)) {
+    return { head: "Couldn't find city for the page title check.", sub: g };
+  }
   if (/page title does not include/i.test(g)) {
     return { head: 'GBP-linked page title is missing the city.', sub: g };
   }
@@ -1067,7 +1074,10 @@ function enrichGapCard(gap: string): { head: string; sub: string } {
   if (/h1s — use exactly one/i.test(g)) {
     return { head: 'Homepage has more than one H1.', sub: g };
   }
-  if (/h1 does not include the city/i.test(g)) {
+  if (/couldn.?t find a city on the google listing or website to check the h1/i.test(g)) {
+    return { head: "Couldn't find city for the H1 check.", sub: g };
+  }
+  if (/h1 does not include/i.test(g)) {
     return { head: 'Homepage H1 is missing the city.', sub: g };
   }
   if (/missing localbusiness/i.test(g)) {
@@ -1097,6 +1107,7 @@ function titleQualityCell(b: ExampleBiz): ReturnType<typeof yes> {
     return no('no title');
   }
   if (q.fit === 'yes') return yes(`${q.length} chars · city`);
+  if (q.cityUnknown) return part("couldn't find city");
   if (!q.hasCity) return no('missing city');
   if (!q.lengthOk) return part(`${q.length} chars`);
   if (q.hasKeyword) return part('keyword only');
@@ -1113,6 +1124,7 @@ function h1QualityCell(b: ExampleBiz): ReturnType<typeof yes> {
     return no('no keyword');
   }
   if (!q.singleH1) return part(`${q.count} H1s`);
+  if (q.cityUnknown) return part("couldn't find city");
   if (!q.hasCity) return part('missing city');
   return part('partial');
 }
@@ -1645,15 +1657,17 @@ export function renderReportHtml(report: PublicReport): string {
         : {
             titlePill: tq.fit === 'partial' ? A : N,
             titleMark: tq.fit === 'partial' ? '~' : '✗',
-            titleStatus: !tq.hasCity
-              ? 'Missing city on GBP-linked page'
-              : !tq.hasKeyword
-                ? tq.keywordMatch?.fit === 'partial'
-                  ? `Partial keyword “${(tq.keywordMatch.match || '').toLowerCase()}”`
-                  : 'No service keyword'
-                : !tq.lengthOk
-                  ? `Keyword + city · ${tq.length} chars (aim 50–90)`
-                  : 'Partial title',
+            titleStatus: tq.cityUnknown
+              ? "Couldn't find city"
+              : !tq.hasCity
+                ? 'Missing city on GBP-linked page'
+                : !tq.hasKeyword
+                  ? tq.keywordMatch?.fit === 'partial'
+                    ? `Partial keyword “${(tq.keywordMatch.match || '').toLowerCase()}”`
+                    : 'No service keyword'
+                  : !tq.lengthOk
+                    ? `Keyword + city · ${tq.length} chars (aim 50–90)`
+                    : 'Partial title',
           }
       : b.titleKw === 'yes'
         ? { titlePill: Y, titleMark: '✓', titleStatus: `Says “${s.match.toLowerCase() || keyword}”` }

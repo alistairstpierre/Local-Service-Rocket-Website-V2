@@ -75,6 +75,8 @@ export type ExampleBiz = {
     lengthOk: boolean;
     hasKeyword: boolean;
     hasCity: boolean;
+    cityUnknown?: boolean;
+    cityLabel?: string;
     fit: 'yes' | 'partial' | 'no';
     keywordMatch?: { fit: 'yes' | 'partial' | 'no'; match?: string };
   };
@@ -85,6 +87,8 @@ export type ExampleBiz = {
     lengthOk?: boolean;
     hasKeyword: boolean;
     hasCity: boolean;
+    cityUnknown?: boolean;
+    cityLabel?: string;
     fit: 'yes' | 'partial' | 'no';
     keywordMatch?: { fit: 'yes' | 'partial' | 'no'; match?: string };
   };
